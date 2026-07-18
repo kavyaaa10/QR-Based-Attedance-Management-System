@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manage Users — QR Attendance</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;0,700;1,400;1,600&family=Nunito:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg:     #070707;
+  --card:   #0c0b09;
+  --border: rgba(255,255,255,0.06);
+  --border2:rgba(255,255,255,0.1);
+  --silver: #b8b8b8;
+  --muted:  #464646;
+  --white:  #f0f0f0;
+  --gold:   #c9a84c;
+  --gold2:  #e8c97a;
+}
+
+html, body {
+  min-height: 100vh;
+  font-family: 'Nunito', sans-serif;
+  background: var(--bg); color: var(--white);
+}
+
+/* ── BACKGROUND ── */
+.canvas { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.canvas::before {
+  content: ''; position: absolute; inset: -50%;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+  background-size: 72px 72px;
+  animation: gridDrift 40s linear infinite;
+}
+@keyframes gridDrift { to { transform: translate(72px, 72px); } }
+.canvas::after {
+  content: ''; position: absolute; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+}
+.blob { position: absolute; border-radius: 50%; filter: blur(100px); pointer-events: none; }
+.blob-1 { width:600px;height:600px;opacity:0.06;background:radial-gradient(circle,rgba(201,168,76,0.9),transparent 70%);top:-180px;left:-150px;animation:b1 24s ease-in-out infinite; }
+.blob-2 { width:450px;height:450px;opacity:0.05;background:radial-gradient(circle,rgba(180,180,180,0.4),transparent 70%);bottom:-120px;right:-100px;animation:b2 28s ease-in-out infinite; }
+@keyframes b1{0%,100%{transform:translate(0,0)}50%{transform:translate(80px,60px)}}
+@keyframes b2{0%,100%{transform:translate(0,0)}50%{transform:translate(-60px,-80px)}}
+
+/* ── TOPBAR — class="topbar" preserved ── */
+.topbar {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 36px; height: 62px;
+  background: rgba(7,7,7,0.92);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  animation: navIn 0.7s cubic-bezier(0.22,1,0.36,1) both;
+}
+@keyframes navIn { from{opacity:0;transform:translateY(-16px)} to{opacity:1;transform:translateY(0)} }
+.topbar::after {
+  content: ''; position: absolute; bottom: -1px; left: 8%; right: 8%; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201,168,76,0.3), transparent);
+  animation: shimmerNav 7s ease-in-out infinite;
+}
+@keyframes shimmerNav { 0%,100%{left:25%;right:25%;opacity:0.3} 50%{left:5%;right:5%;opacity:0.9} }
+
+.topbar-icon {
+  width: 30px; height: 30px;
+  border: 1px solid rgba(201,168,76,0.2); border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(201,168,76,0.06); flex-shrink: 0;
+}
+.topbar-icon svg { width: 13px; height: 13px; color: var(--gold); }
+
+/* original h2 */
+.topbar h2 {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 17px; font-weight: 600; color: var(--white);
+  letter-spacing: 0.01em; flex: 1;
+}
+
+/* original buttons */
+.topbar button {
+  display: flex; align-items: center; gap: 7px;
+  padding: 7px 14px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border); border-radius: 9px;
+  color: var(--silver); font-family: 'Nunito', sans-serif;
+  font-size: 12.5px; font-weight: 600;
+  cursor: pointer; transition: all 0.2s; white-space: nowrap;
+}
+.topbar button:hover { background: rgba(255,255,255,0.08); border-color: var(--border2); color: var(--white); }
+.topbar button:first-of-type { /* logout */
+  border-color: rgba(248,113,113,0.14); color: rgba(248,113,113,0.7);
+  background: rgba(248,113,113,0.05);
+}
+.topbar button:first-of-type:hover { background: rgba(248,113,113,0.1); border-color: rgba(248,113,113,0.3); color: #f87171; }
+
+/* ── PAGE CARD — class="page-card" preserved ── */
+.page-card {
+  position: relative; z-index: 10;
+  max-width: 920px; margin: 0 auto;
+  padding: 40px 28px 72px;
+}
+
+/* ── SECTION: ADD USER ── */
+.section-head {
+  margin-bottom: 20px;
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.15s both;
+}
+@keyframes fadeUp { from{opacity:0;transform:translateY(18px)} to{opacity:1;transform:translateY(0)} }
+
+/* The original h3 */
+.page-card > h3 {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 24px; font-weight: 700;
+  color: var(--white); letter-spacing: -0.01em;
+  margin-bottom: 20px;
+  display: flex; align-items: center; gap: 10px;
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.1s both;
+}
+.page-card > h3::before {
+  content: ''; display: block; width: 18px; height: 2px;
+  background: linear-gradient(90deg, var(--gold), transparent);
+  border-radius: 2px; flex-shrink: 0;
+}
+
+/* Form card wrapper */
+.form-card {
+  background: rgba(12,11,9,0.92);
+  border: 1px solid rgba(201,168,76,0.09);
+  border-radius: 20px; padding: 28px 28px 24px;
+  position: relative; overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.2s both;
+}
+.form-card::before {
+  content: ''; position: absolute; top: 0; left: 10%; right: 10%; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201,168,76,0.35), transparent);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.form-grid .full { grid-column: 1 / -1; }
+
+/* Field wrapper */
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field-label {
+  font-size: 9.5px; font-weight: 800;
+  letter-spacing: 0.13em; text-transform: uppercase;
+  color: var(--muted); transition: color 0.2s;
+}
+.field:focus-within .field-label { color: rgba(201,168,76,0.7); }
+
+.inp-row { position: relative; display: flex; align-items: center; }
+.inp-ico {
+  position: absolute; left: 12px;
+  width: 14px; height: 14px; color: var(--muted);
+  pointer-events: none; transition: color 0.2s; flex-shrink: 0;
+}
+.field:focus-within .inp-ico { color: var(--gold); }
+
+/* All original inputs — id preserved */
+.page-card input[type="text"],
+.page-card input[type="email"],
+.page-card input[type="password"],
+.page-card select {
+  width: 100%; padding: 11px 14px 11px 36px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.07); border-radius: 10px;
+  color: #f0f0f0; font-family: 'Nunito', sans-serif;
+  font-size: 13px; font-weight: 500;
+  caret-color: var(--gold);
+  transition: border-color 0.22s, background 0.22s, box-shadow 0.22s;
+  appearance: none;
+}
+.page-card input[type="text"]::placeholder,
+.page-card input[type="email"]::placeholder,
+.page-card input[type="password"]::placeholder { color: rgba(70,70,70,0.9); }
+.page-card input:focus,
+.page-card select:focus {
+  outline: none;
+  border-color: rgba(201,168,76,0.32);
+  background: rgba(201,168,76,0.03);
+  box-shadow: 0 0 0 3px rgba(201,168,76,0.06);
+}
+
+/* Select arrow */
+.page-card select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23464646' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center;
+  background-color: rgba(255,255,255,0.03);
+  padding-right: 36px;
+}
+.page-card select option { background: #1a1706; color: var(--white); }
+
+/* Autofill */
+.page-card input:-webkit-autofill,
+.page-card input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #0e0c09 inset !important;
+  -webkit-text-fill-color: #f0f0f0 !important;
+  caret-color: var(--gold) !important;
+  transition: background-color 9999s;
+}
+
+/* Student fields — id="studentFields" preserved */
+#studentFields {
+  display: none;
+  grid-column: 1 / -1;
+  display: none; /* JS controls this */
+}
+#studentFields.visible {
+  display: contents; /* so children join the grid */
+}
+
+/* Add User button — original onclick="addUser()" preserved */
+.page-card > button[onclick="addUser()"] {
+  margin-top: 18px;
+  display: flex; align-items: center; justify-content: center; gap: 9px;
+  padding: 13px 28px;
+  background: rgba(201,168,76,0.07);
+  border: 1px solid rgba(201,168,76,0.28);
+  border-radius: 11px;
+  color: var(--gold2); font-family: 'Nunito', sans-serif;
+  font-size: 12px; font-weight: 800;
+  letter-spacing: 0.14em; text-transform: uppercase;
+  cursor: pointer; position: relative; overflow: hidden;
+  transition: transform 0.2s, background 0.2s, border-color 0.2s, box-shadow 0.2s;
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.35s both;
+}
+.page-card > button[onclick="addUser()"]:hover {
+  background: rgba(201,168,76,0.12);
+  border-color: rgba(201,168,76,0.5);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 28px rgba(0,0,0,0.5), 0 0 20px rgba(201,168,76,0.07);
+}
+.page-card > button[onclick="addUser()"] svg { width: 14px; height: 14px; }
+
+/* ── DIVIDER — original hr preserved ── */
+.page-card > hr {
+  border: none;
+  border-top: 1px solid rgba(255,255,255,0.05);
+  margin: 32px 0 !important;
+  position: relative;
+}
+.page-card > hr::after {
+  content: ''; position: absolute;
+  top: -1px; left: 30%; right: 30%; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201,168,76,0.25), transparent);
+}
+
+/* ── SEARCH — id="searchBox" preserved ── */
+.search-wrap {
+  position: relative; margin-bottom: 20px;
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.2s both;
+}
+.search-wrap svg {
+  position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
+  width: 15px; height: 15px; color: var(--muted); pointer-events: none;
+}
+#searchBox {
+  width: 100%; padding: 12px 14px 12px 38px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid var(--border); border-radius: 11px;
+  color: #f0f0f0; font-family: 'Nunito', sans-serif;
+  font-size: 13px; font-weight: 500;
+  caret-color: var(--gold);
+  transition: border-color 0.22s, background 0.22s, box-shadow 0.22s;
+}
+#searchBox::placeholder { color: rgba(70,70,70,0.9); }
+#searchBox:focus {
+  outline: none;
+  border-color: rgba(201,168,76,0.3);
+  background: rgba(201,168,76,0.03);
+  box-shadow: 0 0 0 3px rgba(201,168,76,0.06);
+}
+
+/* ── TABLE — class="attendance-table" preserved ── */
+.table-wrap {
+  border-radius: 16px; overflow: hidden;
+  border: 1px solid rgba(201,168,76,0.08);
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.25s both;
+}
+
+table.attendance-table {
+  width: 100%; border-collapse: collapse;
+}
+table.attendance-table thead tr {
+  background: rgba(201,168,76,0.06);
+  border-bottom: 1px solid rgba(201,168,76,0.12);
+}
+table.attendance-table thead th {
+  padding: 13px 16px;
+  font-size: 9.5px; font-weight: 800;
+  letter-spacing: 0.13em; text-transform: uppercase;
+  color: rgba(201,168,76,0.6); text-align: left;
+}
+table.attendance-table tbody tr {
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  transition: background 0.2s;
+}
+table.attendance-table tbody tr:last-child { border-bottom: none; }
+table.attendance-table tbody tr:hover { background: rgba(255,255,255,0.025); }
+table.attendance-table tbody td {
+  padding: 13px 16px;
+  font-size: 13px; font-weight: 500; color: var(--silver);
+}
+table.attendance-table tbody td:first-child { color: var(--white); font-weight: 600; }
+
+/* Role pill styling for injected content */
+table.attendance-table tbody td:nth-child(3) { text-transform: capitalize; }
+
+/* Action buttons injected by main.js */
+table.attendance-table button,
+table.attendance-table .btn-delete,
+#userTable button {
+  padding: 5px 12px;
+  background: rgba(248,113,113,0.07);
+  border: 1px solid rgba(248,113,113,0.18);
+  border-radius: 7px;
+  color: rgba(248,113,113,0.8);
+  font-family: 'Nunito', sans-serif; font-size: 11px; font-weight: 700;
+  cursor: pointer; transition: all 0.2s;
+}
+table.attendance-table button:hover,
+#userTable button:hover {
+  background: rgba(248,113,113,0.14);
+  border-color: rgba(248,113,113,0.35);
+  color: #f87171;
+}
+
+/* Empty state */
+#userTable:empty::after {
+  content: 'No users found.';
+  display: block; padding: 32px; text-align: center;
+  font-size: 13px; color: var(--muted);
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+  .topbar { padding: 0 14px; flex-wrap: wrap; height: auto; padding: 10px 14px; gap: 8px; }
+  .page-card { padding: 24px 14px 52px; }
+  .form-grid { grid-template-columns: 1fr; }
+  .form-grid .full { grid-column: 1; }
+  table.attendance-table thead th,
+  table.attendance-table tbody td { padding: 10px 10px; font-size: 12px; }
+}
+</style>
+</head>
+<body>
+
+<!-- BACKGROUND -->
+<div class="canvas">
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+</div>
+
+<!-- TOPBAR — class="topbar" preserved -->
+<div class="topbar">
+  <div class="topbar-icon">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+      <rect x="3" y="3" width="7" height="7" rx="1"/>
+      <rect x="14" y="3" width="7" height="7" rx="1"/>
+      <rect x="3" y="14" width="7" height="7" rx="1"/>
+      <rect x="16" y="16" width="2" height="2"/><rect x="20" y="16" width="2" height="2"/>
+      <rect x="16" y="20" width="2" height="2"/><rect x="20" y="20" width="2" height="2"/>
+      <rect x="18" y="18" width="2" height="2"/>
+    </svg>
+  </div>
+  <!-- original h2 preserved -->
+  <h2>Manage Users</h2>
+  <!-- original buttons preserved -->
+  <button onclick="logout()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/>
+      <polyline points="16 17 21 12 16 7"/>
+      <line x1="21" y1="12" x2="9" y2="12"/>
+    </svg>
+    Logout
+  </button>
+  <button onclick="goBack()" style="margin-left:0;">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>
+    </svg>
+    Back
+  </button>
+</div>
+
+<!-- PAGE CARD — class="page-card" preserved -->
+<div class="page-card">
+
+  <!-- ADD USER — original h3 preserved -->
+  <h3>Add User</h3>
+
+  <div class="form-card">
+    <div class="form-grid">
+
+      <!-- id="name" preserved -->
+      <div class="field">
+        <label class="field-label">Full Name</label>
+        <div class="inp-row">
+          <svg class="inp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+          <input type="text" id="name" placeholder="Name" />
+        </div>
+      </div>
+
+      <!-- id="email" preserved -->
+      <div class="field">
+        <label class="field-label">Email Address</label>
+        <div class="inp-row">
+          <svg class="inp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="2" y="4" width="20" height="16" rx="2"/>
+            <path d="M2 7l10 7 10-7"/>
+          </svg>
+          <input type="email" id="email" placeholder="Email" />
+        </div>
+      </div>
+
+      <!-- id="password" preserved -->
+      <div class="field">
+        <label class="field-label">Password</label>
+        <div class="inp-row">
+          <svg class="inp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="11" width="18" height="11" rx="2"/>
+            <path d="M7 11V7a5 5 0 0110 0v4"/>
+          </svg>
+          <input type="password" id="password" placeholder="Password" />
+        </div>
+      </div>
+
+      <!-- id="mobile" preserved -->
+      <div class="field">
+        <label class="field-label">Mobile Number</label>
+        <div class="inp-row">
+          <svg class="inp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="5" y="2" width="14" height="20" rx="2"/>
+            <circle cx="12" cy="17" r="1"/>
+          </svg>
+          <input type="text" id="mobile" placeholder="Mobile Number" />
+        </div>
+      </div>
+
+      <!-- id="role" + onchange="toggleStudentFields()" preserved -->
+      <div class="field full">
+        <label class="field-label">Role</label>
+        <div class="inp-row">
+          <svg class="inp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+            <path d="M16 3.13a4 4 0 010 7.75"/>
+          </svg>
+          <select id="role" onchange="toggleStudentFields()">
+            <option value="teacher">Teacher</option>
+            <option value="student">Student</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- id="studentFields" preserved, style="display:none" preserved -->
+      <div id="studentFields" style="display:none;" class="full" data-grid-full>
+        <div class="form-grid" style="margin-top:0;">
+
+          <!-- id="enrollment" preserved -->
+          <div class="field">
+            <label class="field-label">Enrollment No</label>
+            <div class="inp-row">
+              <svg class="inp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="4" y="4" width="16" height="16" rx="2"/>
+                <path d="M9 9h6M9 12h6M9 15h4"/>
+              </svg>
+              <input type="text" id="enrollment" placeholder="Enrollment No" />
+            </div>
+          </div>
+
+          <!-- id="semester" — dropdown matching register.html values -->
+          <div class="field">
+            <label class="field-label">Semester</label>
+            <div class="inp-row">
+              <svg class="inp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+                <path d="M6 12v5c3 3 9 3 12 0v-5"/>
+              </svg>
+              <select id="semester">
+                <option value="">Select Semester</option>
+                <option value="6974983a278b320b102c1b7e">Sem 1</option>
+                <option value="698b31d50c0ebc0dda717d5d">Sem 6</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- id="course" — dropdown matching register.html values -->
+          <div class="field">
+            <label class="field-label">Course</label>
+            <div class="inp-row">
+              <svg class="inp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M4 19.5A2.5 2.5 0 016.5 17H20"/>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/>
+              </svg>
+              <select id="course">
+                <option value="">Select Course</option>
+                <option value="69748a5b0a8a24b5d2e8051d">BCA</option>
+                <option value="698b30a38c4e4c395f314c03">IMCA</option>
+              </select>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Add User button — onclick="addUser()" preserved -->
+  <button onclick="addUser()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/>
+      <circle cx="9" cy="7" r="4"/>
+      <line x1="19" y1="8" x2="19" y2="14"/>
+      <line x1="22" y1="11" x2="16" y2="11"/>
+    </svg>
+    Add User
+  </button>
+
+  <!-- original hr preserved -->
+  <hr style="margin:25px 0">
+
+  <!-- SEARCH — id="searchBox" + onkeyup preserved -->
+  <div class="search-wrap">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+    </svg>
+    <input type="text" id="searchBox"
+           placeholder="Search user..."
+           onkeyup="searchUsers()" />
+  </div>
+
+  <!-- TABLE — class="attendance-table" + id="userTable" preserved -->
+  <div class="table-wrap">
+    <table class="attendance-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Email</th>
+          <th>Role</th>
+          <th>Mobile</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="userTable"></tbody>
+    </table>
+  </div>
+
+</div>
+
+<script src="js/main.js"></script>
+<script>
+/* original functions preserved exactly */
+function toggleStudentFields() {
+  const role = document.getElementById("role").value;
+  document.getElementById("studentFields").style.display =
+    role === "student" ? "block" : "none";
+}
+
+function goBack() {
+  window.location.href = "admin-dashboard.html";
+}
+</script>
+
+<!-- ══ CUSTOM DELETE CONFIRM MODAL ══ -->
+<div id="confirmOverlay" style="
+  display:none; position:fixed; inset:0; z-index:9999;
+  background:rgba(0,0,0,0.72); backdrop-filter:blur(6px);
+  align-items:center; justify-content:center;
+">
+  <div id="confirmBox" style="
+    width:90%; max-width:380px;
+    background:rgba(14,13,10,0.98);
+    border:1px solid rgba(201,168,76,0.18);
+    border-radius:18px; padding:28px 28px 22px;
+    position:relative; overflow:hidden;
+    box-shadow:0 40px 100px rgba(0,0,0,0.8);
+  ">
+    <!-- Gold shimmer top -->
+    <div style="position:absolute;top:0;left:10%;right:10%;height:1px;
+      background:linear-gradient(90deg,transparent,rgba(201,168,76,0.5),transparent);"></div>
+
+    <!-- Warning icon -->
+    <div style="width:44px;height:44px;border-radius:12px;
+      background:rgba(248,113,113,0.08);border:1px solid rgba(248,113,113,0.18);
+      display:flex;align-items:center;justify-content:center;margin-bottom:16px;">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="1.8">
+        <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+        <line x1="12" y1="9" x2="12" y2="13"/>
+        <line x1="12" y1="17" x2="12.01" y2="17"/>
+      </svg>
+    </div>
+
+    <div style="font-family:'Cormorant Garamond',serif;font-size:21px;font-weight:700;
+      color:#f0f0f0;margin-bottom:8px;letter-spacing:-0.01em;">Delete User?</div>
+
+    <div id="confirmMsg" style="font-size:13px;color:#585858;line-height:1.6;margin-bottom:24px;">
+      This action cannot be undone.
+    </div>
+
+    <div style="display:flex;gap:10px;">
+      <button id="confirmCancel" onclick="window._confirmResolve(false)" style="
+        flex:1;padding:11px;
+        background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);
+        border-radius:10px;color:#b8b8b8;
+        font-family:'Nunito',sans-serif;font-size:13px;font-weight:700;
+        cursor:pointer;transition:all 0.2s;
+      ">Cancel</button>
+      <button id="confirmOk" onclick="window._confirmResolve(true)" style="
+        flex:1;padding:11px;
+        background:rgba(248,113,113,0.1);border:1px solid rgba(248,113,113,0.28);
+        border-radius:10px;color:#f87171;
+        font-family:'Nunito',sans-serif;font-size:13px;font-weight:700;
+        cursor:pointer;transition:all 0.2s;
+      ">Delete</button>
+    </div>
+  </div>
+</div>
+
+<style>
+@keyframes confirmIn {
+  from { opacity:0; transform:translateY(14px) scale(0.97); }
+  to   { opacity:1; transform:translateY(0)    scale(1); }
+}
+#confirmCancel:hover { background:rgba(255,255,255,0.09)!important; color:#f0f0f0!important; }
+#confirmOk:hover     { background:rgba(248,113,113,0.2)!important; border-color:rgba(248,113,113,0.5)!important; }
+</style>
+
+<script>
+/* ── Intercept delete buttons injected by main.js ──
+   MutationObserver watches #userTable for new Delete buttons,
+   wraps their onclick so we show our modal first.           */
+window._confirmResolve = function(){};
+
+function showConfirm(message) {
+  return new Promise(resolve => {
+    const overlay = document.getElementById('confirmOverlay');
+    document.getElementById('confirmMsg').textContent =
+      message || 'Are you sure you want to delete this user? This action cannot be undone.';
+
+    /* Animate in */
+    const box = document.getElementById('confirmBox');
+    box.style.animation = 'none';
+    void box.offsetWidth;
+    box.style.animation = 'confirmIn 0.28s cubic-bezier(0.22,1,0.36,1) both';
+
+    overlay.style.display = 'flex';
+
+    window._confirmResolve = function(result) {
+      overlay.style.display = 'none';
+      window._confirmResolve = function(){};
+      resolve(result);
+    };
+
+    /* Click outside = cancel */
+    overlay.onclick = function(e) {
+      if (e.target === overlay) window._confirmResolve(false);
+    };
+  });
+}
+
+/* Watch for Delete buttons added by main.js and wrap their click */
+const _observed = new WeakSet();
+
+function wrapDeleteButtons() {
+  document.querySelectorAll('#userTable button, .attendance-table button').forEach(btn => {
+    if (_observed.has(btn)) return;
+    _observed.add(btn);
+
+    const originalOnclick = btn.onclick;
+    const originalAttr    = btn.getAttribute('onclick');
+
+    /* Clear original handler */
+    btn.onclick = null;
+    if (originalAttr) btn.removeAttribute('onclick');
+
+    btn.addEventListener('click', async function(e) {
+      e.stopImmediatePropagation();
+      const confirmed = await showConfirm('Are you sure you want to delete this user? This action cannot be undone.');
+      if (!confirmed) return;
+
+      /* Re-fire original action */
+      if (originalOnclick) {
+        originalOnclick.call(btn, e);
+      } else if (originalAttr) {
+        try { eval(originalAttr); } catch(err) { console.error(err); }
+      }
+    });
+  });
+}
+
+/* Run after main.js populates the table */
+const tableObserver = new MutationObserver(wrapDeleteButtons);
+tableObserver.observe(document.body, { childList: true, subtree: true });
+
+/* Also run after a short delay for any already-rendered buttons */
+setTimeout(wrapDeleteButtons, 800);
+setTimeout(wrapDeleteButtons, 2000);
+</script>
+
+<script src="js/main.js"></script>
+<script>
+function toggleStudentFields() {
+  const role = document.getElementById("role").value;
+  document.getElementById("studentFields").style.display =
+    role === "student" ? "block" : "none";
+}
+function goBack() {
+  window.location.href = "admin-dashboard.html";
+}
+</script>
+
+</body>
+</html>

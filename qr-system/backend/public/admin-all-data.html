@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>All Users Data — QR Attendance</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;0,700;1,400;1,600&family=Nunito:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg:     #070707;
+  --card:   #0c0b09;
+  --border: rgba(255,255,255,0.06);
+  --border2:rgba(255,255,255,0.1);
+  --silver: #b8b8b8;
+  --muted:  #464646;
+  --white:  #f0f0f0;
+  --gold:   #c9a84c;
+  --gold2:  #e8c97a;
+}
+
+html, body {
+  min-height: 100vh;
+  font-family: 'Nunito', sans-serif;
+  background: var(--bg); color: var(--white);
+}
+
+/* ── BACKGROUND ── */
+.canvas { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.canvas::before {
+  content: ''; position: absolute; inset: -50%;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+  background-size: 72px 72px;
+  animation: gridDrift 40s linear infinite;
+}
+@keyframes gridDrift { to { transform: translate(72px, 72px); } }
+.canvas::after {
+  content: ''; position: absolute; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+}
+.blob { position: absolute; border-radius: 50%; filter: blur(100px); pointer-events: none; }
+.blob-1 { width:600px;height:600px;opacity:0.06;background:radial-gradient(circle,rgba(201,168,76,0.9),transparent 70%);top:-160px;left:-140px;animation:b1 24s ease-in-out infinite; }
+.blob-2 { width:450px;height:450px;opacity:0.05;background:radial-gradient(circle,rgba(180,180,180,0.4),transparent 70%);bottom:-100px;right:-80px;animation:b2 28s ease-in-out infinite; }
+@keyframes b1{0%,100%{transform:translate(0,0)}50%{transform:translate(80px,60px)}}
+@keyframes b2{0%,100%{transform:translate(0,0)}50%{transform:translate(-60px,-70px)}}
+
+.streak { position:fixed;height:1px;background:linear-gradient(90deg,transparent,rgba(201,168,76,0.06),transparent);animation:hStreak linear infinite;opacity:0; }
+@keyframes hStreak{0%{opacity:0;transform:translateX(-400px)}10%{opacity:1}90%{opacity:0.1}100%{opacity:0;transform:translateX(110vw)}}
+
+/* ── TOPBAR — class="topbar" preserved ── */
+.topbar {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 36px; height: 62px;
+  background: rgba(7,7,7,0.92);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  animation: navIn 0.7s cubic-bezier(0.22,1,0.36,1) both;
+}
+@keyframes navIn { from{opacity:0;transform:translateY(-16px)} to{opacity:1;transform:translateY(0)} }
+.topbar::after {
+  content:''; position:absolute; bottom:-1px; left:8%; right:8%; height:1px;
+  background:linear-gradient(90deg,transparent,rgba(201,168,76,0.3),transparent);
+  animation:shimmerNav 7s ease-in-out infinite;
+}
+@keyframes shimmerNav{0%,100%{left:25%;right:25%;opacity:0.3}50%{left:5%;right:5%;opacity:0.9}}
+
+.topbar-icon {
+  width:30px;height:30px;border:1px solid rgba(201,168,76,0.2);border-radius:7px;
+  display:flex;align-items:center;justify-content:center;background:rgba(201,168,76,0.06);flex-shrink:0;
+}
+.topbar-icon svg{width:13px;height:13px;color:var(--gold);}
+.topbar h2 {
+  font-family:'Cormorant Garamond',serif;font-size:17px;font-weight:600;
+  color:var(--white);letter-spacing:0.01em;flex:1;
+}
+.topbar button {
+  display:flex;align-items:center;gap:7px;padding:7px 14px;
+  background:rgba(255,255,255,0.04);border:1px solid var(--border);border-radius:9px;
+  color:var(--silver);font-family:'Nunito',sans-serif;font-size:12.5px;font-weight:600;
+  cursor:pointer;transition:all 0.2s;white-space:nowrap;
+}
+.topbar button:hover{background:rgba(255,255,255,0.08);border-color:var(--border2);color:var(--white);}
+.topbar button:first-of-type{border-color:rgba(248,113,113,0.14);color:rgba(248,113,113,0.7);background:rgba(248,113,113,0.05);}
+.topbar button:first-of-type:hover{background:rgba(248,113,113,0.1);border-color:rgba(248,113,113,0.3);color:#f87171;}
+
+/* ── CONTAINER — class="teacher-container" preserved ── */
+.teacher-container {
+  position: relative; z-index: 10;
+  max-width: 1020px; margin: 0 auto;
+  padding: 40px 28px 72px;
+}
+
+/* ── WELCOME — class="welcome-message" preserved ── */
+.welcome-message {
+  margin-bottom: 36px;
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.1s both;
+}
+@keyframes fadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+.welcome-message h2 {
+  font-family:'Cormorant Garamond',serif;
+  font-size:clamp(26px,3.5vw,40px);font-weight:700;
+  color:var(--white);letter-spacing:-0.02em;line-height:1.1;
+}
+.welcome-message p{margin-top:7px;font-size:13px;color:var(--muted);}
+
+/* ── STAT BOXES — class="dashboard-boxes" preserved ── */
+.dashboard-boxes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 36px;
+}
+
+/* class="box" + id="studentBox" / id="teacherBox" preserved */
+.box {
+  background: var(--card);
+  border: 1px solid rgba(201,168,76,0.09);
+  border-radius: 20px; padding: 28px 26px 24px;
+  position: relative; overflow: hidden;
+  transition: border-color 0.28s, transform 0.28s, box-shadow 0.28s;
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) both;
+}
+.box:nth-child(1){animation-delay:0.2s;}
+.box:nth-child(2){animation-delay:0.3s;}
+.box::before {
+  content:'';position:absolute;top:0;left:10%;right:10%;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(201,168,76,0.3),transparent);
+  opacity:0;transition:opacity 0.3s;
+}
+.box::after {
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(ellipse at 50% 0%,rgba(201,168,76,0.05) 0%,transparent 70%);
+  opacity:0;transition:opacity 0.3s;
+}
+.box:hover{transform:translateY(-4px);border-color:rgba(201,168,76,0.25);box-shadow:0 20px 50px rgba(0,0,0,0.5);}
+.box:hover::before,.box:hover::after{opacity:1;}
+
+/* box icon */
+.box-icon {
+  width:40px;height:40px;border:1px solid rgba(201,168,76,0.14);border-radius:10px;
+  display:flex;align-items:center;justify-content:center;background:rgba(201,168,76,0.06);
+  margin-bottom:18px;transition:border-color 0.3s,background 0.3s;
+}
+.box:hover .box-icon{border-color:rgba(201,168,76,0.3);background:rgba(201,168,76,0.1);}
+.box-icon svg{width:18px;height:18px;color:var(--gold);}
+
+/* original h3 inside box */
+.box h3 {
+  font-family:'Cormorant Garamond',serif;
+  font-size:18px;font-weight:700;color:var(--white);
+  letter-spacing:-0.01em;margin-bottom:6px;
+  position:relative;z-index:1;
+}
+
+/* original p inside box — contains id="studentCount" / id="teacherCount" */
+.box p {
+  font-size:13px;color:var(--muted);position:relative;z-index:1;
+  display:flex;align-items:center;gap:6px;
+}
+.box p span {
+  font-family:'Cormorant Garamond',serif;
+  font-size:36px;font-weight:700;color:var(--white);
+  line-height:1;letter-spacing:-0.03em;
+  display:block;margin-top:4px;
+}
+
+/* Count label */
+.count-label{font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--muted);margin-top:2px;}
+
+/* original button inside box — onclick="filterUsers(...)" preserved */
+.box button {
+  margin-top: 16px;
+  display:flex;align-items:center;gap:7px;
+  padding:8px 16px;
+  background:rgba(201,168,76,0.07);border:1px solid rgba(201,168,76,0.2);border-radius:9px;
+  color:var(--gold2);font-family:'Nunito',sans-serif;font-size:11.5px;font-weight:700;
+  letter-spacing:0.06em;text-transform:uppercase;
+  cursor:pointer;transition:all 0.2s;position:relative;z-index:1;
+}
+.box button:hover{background:rgba(201,168,76,0.13);border-color:rgba(201,168,76,0.4);transform:translateY(-1px);}
+.box button svg{width:13px;height:13px;}
+
+/* ── USER LIST — class="user-list-container" preserved ── */
+.user-list-container {
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.3s both;
+}
+
+.user-list-container > h3 {
+  font-family:'Cormorant Garamond',serif;
+  font-size:22px;font-weight:700;color:var(--white);letter-spacing:-0.01em;
+  display:flex;align-items:center;gap:10px;
+  margin-bottom:16px;
+}
+.user-list-container > h3::before {
+  content:'';display:block;width:16px;height:2px;
+  background:linear-gradient(90deg,var(--gold),transparent);border-radius:2px;
+}
+
+/* TABLE — id="userTable" preserved */
+.table-wrap {
+  border:1px solid rgba(201,168,76,0.08);border-radius:16px;overflow:hidden;
+  box-shadow:0 8px 32px rgba(0,0,0,0.4);
+}
+#userTable {
+  width:100%;border-collapse:collapse;background:var(--card);
+}
+#userTable thead tr {
+  background:rgba(201,168,76,0.06);
+  border-bottom:1px solid rgba(201,168,76,0.12);
+}
+#userTable thead th {
+  padding:13px 16px;
+  font-size:9.5px;font-weight:800;letter-spacing:0.13em;text-transform:uppercase;
+  color:rgba(201,168,76,0.6);text-align:left;white-space:nowrap;
+}
+#userTable tbody tr {
+  border-bottom:1px solid rgba(255,255,255,0.04);
+  transition:background 0.2s;cursor:pointer;
+}
+#userTable tbody tr:last-child{border-bottom:none;}
+/* original tr:hover preserved */
+#userTable tbody tr:hover,
+tr:hover { background:rgba(255,255,255,0.03) !important; cursor:pointer; }
+#userTable tbody td {
+  padding:13px 16px;font-size:13px;font-weight:500;color:var(--silver);
+  white-space:nowrap;
+}
+#userTable tbody td:first-child{color:var(--white);font-weight:600;}
+
+/* Role pill */
+#userTable tbody td:nth-child(3) span,
+#userTable .role-pill {
+  display:inline-block;padding:2px 10px;border-radius:6px;
+  font-size:10.5px;font-weight:700;letter-spacing:0.06em;text-transform:capitalize;
+}
+
+/* ── MODAL — id="userModal" class="modal" preserved ── */
+/* original display:none preserved — JS controls it */
+.modal {
+  display: none;
+  position: fixed; z-index: 200;
+  left: 0; top: 0; width: 100%; height: 100%;
+  background: rgba(0,0,0,0.75);
+  backdrop-filter: blur(6px);
+  align-items: center; justify-content: center;
+}
+.modal.open { display: flex; }
+
+/* class="modal-content" preserved */
+.modal-content {
+  background: rgba(14,13,10,0.98);
+  border: 1px solid rgba(201,168,76,0.15);
+  border-radius: 20px;
+  padding: 32px 30px 28px;
+  width: 90%; max-width: 500px;
+  position: relative; overflow: hidden;
+  box-shadow: 0 40px 100px rgba(0,0,0,0.8), 0 0 0 1px rgba(0,0,0,0.5);
+  animation: modalIn 0.32s cubic-bezier(0.22,1,0.36,1) both;
+  margin: 0 auto;
+}
+@keyframes modalIn{from{opacity:0;transform:translateY(20px) scale(0.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+.modal-content::before {
+  content:'';position:absolute;top:0;left:10%;right:10%;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(201,168,76,0.5),transparent);
+}
+
+/* id="modalUsername" (h3) */
+.modal-content h3 {
+  font-family:'Cormorant Garamond',serif;
+  font-size:24px;font-weight:700;color:var(--white);
+  letter-spacing:-0.01em;margin-bottom:20px;
+  display:flex;align-items:center;gap:10px;
+}
+.modal-content h3::before {
+  content:'';display:block;width:14px;height:2px;
+  background:var(--gold);border-radius:2px;flex-shrink:0;
+}
+
+/* class="close" onclick="closeModal()" preserved */
+.close {
+  position: absolute; top: 14px; right: 18px;
+  width:28px;height:28px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,0.04);border:1px solid var(--border);
+  cursor: pointer; font-size: 14px; color:var(--muted);
+  transition:all 0.2s;line-height:1;
+}
+.close:hover{background:rgba(248,113,113,0.1);border-color:rgba(248,113,113,0.2);color:#f87171;}
+
+/* modal p rows — id="modalEmail" etc preserved */
+.modal-content p {
+  display:flex;align-items:baseline;gap:8px;
+  font-size:13px;color:var(--silver);
+  padding:9px 0;border-bottom:1px solid rgba(255,255,255,0.04);
+  line-height:1.5;
+}
+.modal-content p:last-of-type{border-bottom:none;}
+.modal-content p strong {
+  font-size:10px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;
+  color:var(--muted);flex-shrink:0;min-width:88px;
+}
+.modal-content p span{color:var(--white);font-weight:500;}
+
+/* h4 — Last Login label */
+.modal-content h4 {
+  font-size:10px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;
+  color:var(--muted);margin-top:16px;margin-bottom:6px;
+}
+
+/* id="modalLastLogin" */
+#modalLastLogin{
+  font-size:12.5px;color:var(--silver);
+  padding:8px 12px;
+  background:rgba(255,255,255,0.03);border:1px solid var(--border);
+  border-radius:9px;margin-top:0;
+}
+
+/* id="modalAttendance" ul */
+#modalAttendance {
+  list-style:none;display:flex;flex-direction:column;gap:6px;
+  margin:12px 0 4px;
+}
+#modalAttendance li {
+  font-size:12.5px;color:var(--silver);
+  padding:8px 12px;
+  background:rgba(255,255,255,0.02);
+  border:1px solid var(--border);border-radius:8px;
+  display:flex;align-items:center;gap:8px;
+}
+#modalAttendance li::before{
+  content:'';display:block;width:4px;height:4px;border-radius:50%;
+  background:var(--gold);opacity:0.5;flex-shrink:0;
+}
+
+/* Responsive */
+@media(max-width:640px){
+  .topbar{padding:0 14px;flex-wrap:wrap;height:auto;padding:10px 14px;gap:8px;}
+  .teacher-container{padding:24px 14px 52px;}
+  .dashboard-boxes{grid-template-columns:1fr;}
+  #userTable thead th,#userTable tbody td{padding:10px 10px;font-size:11.5px;}
+  .modal-content{padding:24px 20px 20px;}
+}
+</style>
+</head>
+<body>
+
+<!-- BACKGROUND -->
+<div class="canvas">
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+</div>
+
+<!-- TOPBAR — class="topbar" preserved -->
+<div class="topbar">
+  <div class="topbar-icon">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+      <rect x="3" y="3" width="7" height="7" rx="1"/>
+      <rect x="14" y="3" width="7" height="7" rx="1"/>
+      <rect x="3" y="14" width="7" height="7" rx="1"/>
+      <rect x="16" y="16" width="2" height="2"/><rect x="20" y="16" width="2" height="2"/>
+      <rect x="16" y="20" width="2" height="2"/><rect x="20" y="20" width="2" height="2"/>
+      <rect x="18" y="18" width="2" height="2"/>
+    </svg>
+  </div>
+  <!-- original h2 preserved -->
+  <h2>Admin Panel</h2>
+  <!-- original buttons preserved -->
+  <button onclick="logout()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/>
+      <polyline points="16 17 21 12 16 7"/>
+      <line x1="21" y1="12" x2="9" y2="12"/>
+    </svg>
+    Logout
+  </button>
+  <button onclick="goBack()" style="margin-left:0;">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>
+    </svg>
+    Back
+  </button>
+</div>
+
+<!-- CONTAINER — class="teacher-container" preserved -->
+<div class="teacher-container">
+
+  <!-- class="welcome-message" preserved -->
+  <div class="welcome-message">
+    <h2>All Users </h2>
+    <p>View user counts and list.</p>
+  </div>
+
+  <!-- class="dashboard-boxes" preserved -->
+  <div class="dashboard-boxes">
+
+    <!-- id="studentBox" class="box" preserved -->
+    <div class="box" id="studentBox">
+      <div class="box-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+          <path d="M6 12v5c3 3 9 3 12 0v-5"/>
+        </svg>
+      </div>
+      <!-- original h3, p, button preserved -->
+      <h3>Students</h3>
+      <p>
+        <span id="studentCount">0</span>
+      </p>
+      <div class="count-label">Total enrolled</div>
+      <button onclick="filterUsers('student')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+        View Students
+      </button>
+    </div>
+
+    <!-- id="teacherBox" class="box" preserved -->
+    <div class="box" id="teacherBox">
+      <div class="box-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M23 21v-2a4 4 0 00-3-3.87"/>
+          <path d="M16 3.13a4 4 0 010 7.75"/>
+        </svg>
+      </div>
+      <h3>Teachers</h3>
+      <p>
+        <span id="teacherCount">0</span>
+      </p>
+      <div class="count-label">Total registered</div>
+      <button onclick="filterUsers('teacher')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+        View Teachers
+      </button>
+    </div>
+
+  </div>
+
+  <!-- class="user-list-container" preserved -->
+  <div class="user-list-container">
+    <h3>User List</h3>
+
+    <!-- id="userTable" preserved -->
+    <div class="table-wrap">
+      <table id="userTable">
+        <thead>
+          <tr>
+            <th>Username</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Mobile</th>
+            <th>Enrollment</th>
+            <th>Semester</th>
+          </tr>
+        </thead>
+        <tbody>
+          <!-- Users will populate here -->
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<!-- MODAL — id="userModal" class="modal" preserved -->
+<div id="userModal" class="modal">
+  <div class="modal-content">
+    <!-- class="close" onclick="closeModal()" preserved -->
+    <span class="close" onclick="closeModal()">✕</span>
+
+    <!-- id="modalUsername" preserved -->
+    <h3 id="modalUsername"></h3>
+
+    <!-- all modal field IDs preserved -->
+    <p><strong>Email</strong> <span id="modalEmail"></span></p>
+    <p><strong>Role</strong> <span id="modalRole"></span></p>
+    <p><strong>Mobile</strong> <span id="modalMobile"></span></p>
+    <p><strong>Enrollment</strong> <span id="modalEnrollment"></span></p>
+    <p><strong>Semester</strong> <span id="modalSemester"></span></p>
+
+    <!-- id="modalAttendance" preserved -->
+    <ul id="modalAttendance"></ul>
+
+    <h4>Last Login</h4>
+    <!-- id="modalLastLogin" preserved -->
+    <p id="modalLastLogin"></p>
+  </div>
+</div>
+
+<script src="js/main.js"></script>
+<script>
+/* Streaks */
+(function(){
+  [8,22,38,56,72,88].forEach((top,i)=>{
+    const el=document.createElement('div');
+    el.className='streak';
+    el.style.cssText=`top:${top}%;left:0;animation-duration:${11+Math.random()*9}s;animation-delay:${i*2+Math.random()*3}s;width:${160+Math.random()*300}px;`;
+    document.body.appendChild(el);
+  });
+})();
+
+/* goBack preserved */
+function goBack() {
+  window.location.href = 'admin-dashboard.html';
+}
+</script>
+
+</body>
+</html>

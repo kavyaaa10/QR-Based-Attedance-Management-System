@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Attendance Record — QR Attendance</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Nunito:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg:      #0c0c0c;
+  --card:    #161616;
+  --border:  rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.11);
+  --silver:  #b8b8b8;
+  --muted:   #5a5a5a;
+  --dim:     #2e2e2e;
+  --white:   #f0f0f0;
+  --gold:    #c9a84c;
+  --gold2:   #e8c97a;
+}
+
+html, body {
+  min-height: 100vh;
+  font-family: 'Nunito', sans-serif;
+  background: var(--bg);
+  color: var(--white);
+}
+
+/* BACKGROUND */
+.scene {
+  position: fixed; inset: 0; z-index: 0;
+  overflow: hidden; pointer-events: none;
+}
+.scene::before {
+  content: ''; position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 50% 40% at 10% 20%, rgba(40,40,40,0.5) 0%, transparent 60%),
+    radial-gradient(ellipse 40% 40% at 90% 80%, rgba(30,30,30,0.4) 0%, transparent 60%),
+    linear-gradient(160deg, #0e0e0e 0%, #080808 100%);
+}
+.scene::after {
+  content: ''; position: absolute; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+  opacity: 0.5;
+}
+.streak {
+  position: absolute; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(184,184,184,0.08), transparent);
+  animation: hStreak linear infinite; opacity: 0;
+}
+@keyframes hStreak {
+  0%   { opacity: 0; transform: translateX(-400px); }
+  10%  { opacity: 0.6; }
+  90%  { opacity: 0.1; }
+  100% { opacity: 0; transform: translateX(110vw); }
+}
+
+/* NAVBAR */
+.navbar {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 0 36px; height: 64px;
+  background: rgba(12,12,12,0.88);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  animation: navIn 0.7s cubic-bezier(0.22,1,0.36,1) both;
+}
+@keyframes navIn {
+  from { opacity: 0; transform: translateY(-16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.navbar::after {
+  content: ''; position: absolute;
+  bottom: -1px; left: 10%; right: 10%; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201,168,76,0.3), transparent);
+  animation: shimmerNav 6s ease-in-out infinite;
+}
+@keyframes shimmerNav {
+  0%,100% { left: 20%; right: 20%; opacity: 0.4; }
+  50%      { left: 5%;  right: 5%;  opacity: 0.9; }
+}
+.nav-brand { display: flex; align-items: center; gap: 12px; }
+.nav-logo {
+  width: 34px; height: 34px;
+  border: 1px solid rgba(201,168,76,0.22); border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(201,168,76,0.06);
+}
+.nav-logo svg { width: 16px; height: 16px; color: var(--gold); }
+.nav-title {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 18px; font-weight: 600; color: var(--white); letter-spacing: 0.01em;
+}
+.nav-title span { font-style: italic; color: var(--silver); font-size: 0.8em; font-weight: 400; }
+.nav-right { display: flex; align-items: center; gap: 8px; }
+.nav-btn {
+  display: flex; align-items: center; gap: 7px;
+  padding: 8px 16px;
+  background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 9px;
+  color: var(--silver); font-family: 'Nunito', sans-serif; font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: all 0.2s; text-decoration: none;
+}
+.nav-btn svg { width: 14px; height: 14px; }
+.nav-btn:hover { background: rgba(255,255,255,0.08); border-color: var(--border2); color: var(--white); }
+.nav-btn.logout { border-color: rgba(248,113,113,0.15); color: rgba(248,113,113,0.7); }
+.nav-btn.logout:hover { background: rgba(248,113,113,0.08); border-color: rgba(248,113,113,0.3); color: #f87171; }
+
+/* MAIN */
+.main {
+  position: relative; z-index: 10;
+  max-width: 900px; margin: 0 auto;
+  padding: 40px 28px 60px;
+}
+
+/* PAGE HEADER */
+.page-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 32px;
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.15s both;
+}
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.page-header-left h1 {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: clamp(24px, 3vw, 34px); font-weight: 700;
+  color: var(--white); letter-spacing: -0.02em; line-height: 1.2;
+}
+.page-header-left h1 span { color: var(--gold); font-style: italic; }
+.page-header-left p { margin-top: 5px; font-size: 13px; color: var(--muted); }
+
+/* ATTENDANCE CONTAINER — main.js populates this */
+/* We style whatever main.js injects */
+#attendanceContainer {
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.25s both;
+}
+
+/* If main.js injects a table */
+#attendanceContainer table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: rgba(18,18,18,0.92);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+  margin-bottom: 24px;
+}
+
+#attendanceContainer table::before {
+  display: none; /* tables don't support ::before well */
+}
+
+/* Table top gold line via wrapper */
+#attendanceContainer thead tr:first-child th:first-child {
+  border-radius: 18px 0 0 0;
+}
+#attendanceContainer thead tr:first-child th:last-child {
+  border-radius: 0 18px 0 0;
+}
+
+#attendanceContainer thead th {
+  padding: 14px 18px;
+  background: rgba(255,255,255,0.03);
+  border-bottom: 1px solid var(--border);
+  font-size: 10.5px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.1em;
+  color: var(--muted);
+  text-align: left;
+}
+
+#attendanceContainer tbody tr {
+  transition: background 0.15s;
+}
+#attendanceContainer tbody tr:hover {
+  background: rgba(255,255,255,0.02);
+}
+#attendanceContainer tbody tr:not(:last-child) td {
+  border-bottom: 1px solid var(--border);
+}
+
+#attendanceContainer tbody td {
+  padding: 13px 18px;
+  font-size: 13.5px; font-weight: 500;
+  color: var(--silver);
+}
+
+#attendanceContainer tbody td:first-child {
+  color: var(--white); font-weight: 600;
+}
+
+/* If main.js injects divs / cards */
+#attendanceContainer .attendance-section,
+#attendanceContainer .record-section,
+#attendanceContainer .session-card,
+#attendanceContainer > div {
+  background: rgba(18,18,18,0.92);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 24px;
+  margin-bottom: 16px;
+  position: relative; overflow: hidden;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.3);
+  transition: border-color 0.2s;
+}
+#attendanceContainer .attendance-section::before,
+#attendanceContainer .record-section::before,
+#attendanceContainer .session-card::before,
+#attendanceContainer > div::before {
+  content: ''; position: absolute; top: 0; left: 10%; right: 10%; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201,168,76,0.25), transparent);
+}
+#attendanceContainer .attendance-section:hover,
+#attendanceContainer .record-section:hover,
+#attendanceContainer .session-card:hover,
+#attendanceContainer > div:hover {
+  border-color: var(--border2);
+}
+
+/* Headings inside container */
+#attendanceContainer h2,
+#attendanceContainer h3 {
+  font-family: 'Cormorant Garamond', serif;
+  color: var(--white); letter-spacing: -0.01em;
+  margin-bottom: 14px;
+}
+#attendanceContainer h2 { font-size: 20px; font-weight: 700; }
+#attendanceContainer h3 { font-size: 17px; font-weight: 600; }
+
+/* Paragraphs and text */
+#attendanceContainer p {
+  font-size: 13px; color: var(--muted); line-height: 1.6;
+}
+
+/* Lists */
+#attendanceContainer ul,
+#attendanceContainer ol {
+  list-style: none; padding: 0;
+  display: flex; flex-direction: column; gap: 6px;
+}
+#attendanceContainer li {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 13px; color: var(--silver); font-weight: 500;
+  transition: background 0.15s;
+}
+#attendanceContainer li:hover { background: rgba(255,255,255,0.05); }
+
+/* Status badges that main.js might inject */
+#attendanceContainer .present,
+#attendanceContainer .badge-present {
+  background: rgba(74,222,128,0.1);
+  border: 1px solid rgba(74,222,128,0.2);
+  color: #4ade80;
+  padding: 3px 10px; border-radius: 100px;
+  font-size: 10px; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase;
+}
+#attendanceContainer .absent,
+#attendanceContainer .badge-absent {
+  background: rgba(248,113,113,0.1);
+  border: 1px solid rgba(248,113,113,0.2);
+  color: #f87171;
+  padding: 3px 10px; border-radius: 100px;
+  font-size: 10px; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase;
+}
+
+/* Inputs/selects main.js might inject */
+#attendanceContainer input,
+#attendanceContainer select {
+  background: rgba(255,255,255,0.04) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 9px !important;
+  color: var(--white) !important;
+  font-family: 'Nunito', sans-serif !important;
+  font-size: 13px !important;
+  padding: 9px 12px !important;
+}
+#attendanceContainer input:focus,
+#attendanceContainer select:focus {
+  outline: none !important;
+  border-color: rgba(184,184,184,0.3) !important;
+  box-shadow: 0 0 0 3px rgba(180,180,180,0.07) !important;
+}
+#attendanceContainer select option { background: #1a1a1a; }
+
+/* Buttons main.js might inject */
+#attendanceContainer button {
+  background: linear-gradient(160deg, #242424 0%, #161616 100%) !important;
+  border: 1px solid rgba(255,255,255,0.1) !important;
+  border-radius: 10px !important;
+  color: var(--white) !important;
+  font-family: 'Nunito', sans-serif !important;
+  font-size: 13px !important; font-weight: 700 !important;
+  padding: 10px 18px !important;
+  cursor: pointer !important;
+  transition: transform 0.2s, box-shadow 0.2s !important;
+}
+#attendanceContainer button:hover {
+  transform: translateY(-1px) !important;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4) !important;
+}
+
+/* Empty state */
+.empty-state {
+  text-align: center; padding: 60px 20px;
+  color: var(--muted);
+}
+.empty-state svg { width: 40px; height: 40px; margin: 0 auto 14px; display: block; opacity: 0.25; }
+.empty-state p { font-size: 14px; }
+
+/* BACK BUTTON */
+.back-row {
+  margin-top: 28px;
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.35s both;
+}
+.back-btn-page {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 10px 20px;
+  background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 11px;
+  color: var(--silver); font-family: 'Nunito', sans-serif; font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: all 0.2s; text-decoration: none;
+}
+.back-btn-page svg { width: 14px; height: 14px; }
+.back-btn-page:hover { background: rgba(255,255,255,0.08); border-color: var(--border2); color: var(--white); }
+
+@media (max-width: 640px) {
+  .navbar { padding: 0 18px; }
+  .main { padding: 24px 16px 48px; }
+  .page-header { flex-direction: column; align-items: flex-start; gap: 12px; }
+}
+</style>
+</head>
+<body>
+
+<div class="scene" id="scene"></div>
+
+<!-- NAVBAR -->
+<nav class="navbar">
+  <div class="nav-brand">
+    <div class="nav-logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+        <rect x="3" y="3" width="7" height="7" rx="1"/>
+        <rect x="14" y="3" width="7" height="7" rx="1"/>
+        <rect x="3" y="14" width="7" height="7" rx="1"/>
+        <rect x="16" y="16" width="2" height="2"/><rect x="20" y="16" width="2" height="2"/>
+        <rect x="16" y="20" width="2" height="2"/><rect x="20" y="20" width="2" height="2"/>
+        <rect x="18" y="18" width="2" height="2"/>
+      </svg>
+    </div>
+    <div class="nav-title">QR Attendance <span>· Records</span></div>
+  </div>
+
+  <div class="nav-right">
+    <a class="nav-btn" href="teacher-dashboard.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>
+      </svg>
+      Dashboard
+    </a>
+    <button class="nav-btn logout" onclick="logout()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/>
+        <polyline points="16 17 21 12 16 7"/>
+        <line x1="21" y1="12" x2="9" y2="12"/>
+      </svg>
+      Logout
+    </button>
+  </div>
+</nav>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- Page header -->
+  <div class="page-header">
+    <div class="page-header-left">
+      <h1>Attendance <span>Records</span></h1>
+      <p>View and manage student attendance across all sessions</p>
+    </div>
+  </div>
+<!-- Export CSV Button -->
+<div style="margin-bottom: 24px; animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.2s both;">
+  <button id="goExportPageBtn" style="
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 10px 20px;
+    background: rgba(74,222,128,0.06);
+    border: 1px solid rgba(74,222,128,0.18);
+    border-radius: 11px;
+    color: rgba(74,222,128,0.85);
+    font-family: 'Nunito', sans-serif;
+    font-size: 12.5px; font-weight: 700;
+    letter-spacing: 0.07em; text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s;
+  "
+  onmouseover="this.style.background='rgba(74,222,128,0.12)';this.style.borderColor='rgba(74,222,128,0.35)';this.style.transform='translateY(-2px)';this.style.boxShadow='0 8px 24px rgba(0,0,0,0.4)'"
+  onmouseout="this.style.background='rgba(74,222,128,0.06)';this.style.borderColor='rgba(74,222,128,0.18)';this.style.transform='translateY(0)';this.style.boxShadow='none'">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+      <polyline points="7 10 12 15 17 10"/>
+      <line x1="12" y1="15" x2="12" y2="3"/>
+    </svg>
+    Export CSV
+  </button>
+</div>
+
+<div id="attendanceContainer"></div>
+  <!-- main.js populates this — all IDs preserved -->
+  <div id="attendanceContainer"></div>
+
+  <!-- Back button -->
+  <div class="back-row">
+    <a class="back-btn-page" href="teacher-dashboard.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>
+      </svg>
+      Back to Dashboard
+    </a>
+  </div>
+</div>
+
+<script src="js/main.js"></script>
+<script>
+(function() {
+  const scene = document.getElementById('scene');
+  [8, 22, 36, 50, 64, 78, 92].forEach((top, i) => {
+    const el = document.createElement('div');
+    el.className = 'streak';
+    el.style.cssText = `top:${top}%;left:0;animation-duration:${9+Math.random()*8}s;animation-delay:${i*1.8+Math.random()*2}s;width:${200+Math.random()*300}px;`;
+    scene.appendChild(el);
+  });
+})();
+
+
+document.getElementById("goExportPageBtn").addEventListener("click", () => {
+  // Navigate to the CSV export page
+  window.location.href = "teacher-export.html";
+});
+
+</script>
+
+</body>
+</html>

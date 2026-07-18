@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Export Attendance — QR Attendance</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;0,700;1,400;1,600&family=Nunito:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg:     #070707;
+  --card:   #0c0b09;
+  --border: rgba(255,255,255,0.06);
+  --border2:rgba(255,255,255,0.1);
+  --silver: #b8b8b8;
+  --muted:  #464646;
+  --white:  #f0f0f0;
+  --gold:   #c9a84c;
+  --gold2:  #e8c97a;
+}
+
+html, body {
+  min-height: 100vh;
+  font-family: 'Nunito', sans-serif;
+  background: var(--bg); color: var(--white);
+}
+
+/* ── BACKGROUND ── */
+.canvas { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.canvas::before {
+  content: ''; position: absolute; inset: -50%;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+  background-size: 72px 72px;
+  animation: gridDrift 40s linear infinite;
+}
+@keyframes gridDrift { to { transform: translate(72px, 72px); } }
+.canvas::after {
+  content: ''; position: absolute; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
+}
+.blob { position: absolute; border-radius: 50%; filter: blur(100px); pointer-events: none; }
+.blob-1 { width:600px;height:600px;opacity:0.06;background:radial-gradient(circle,rgba(201,168,76,0.9),transparent 70%);top:-180px;right:-150px;animation:b1 24s ease-in-out infinite; }
+.blob-2 { width:450px;height:450px;opacity:0.05;background:radial-gradient(circle,rgba(180,180,180,0.4),transparent 70%);bottom:-100px;left:-100px;animation:b2 28s ease-in-out infinite; }
+@keyframes b1{0%,100%{transform:translate(0,0)}50%{transform:translate(-80px,60px)}}
+@keyframes b2{0%,100%{transform:translate(0,0)}50%{transform:translate(60px,-70px)}}
+
+.streak { position:fixed;height:1px;background:linear-gradient(90deg,transparent,rgba(201,168,76,0.06),transparent);animation:hStreak linear infinite;opacity:0; }
+@keyframes hStreak{0%{opacity:0;transform:translateX(-400px)}10%{opacity:1}90%{opacity:0.1}100%{opacity:0;transform:translateX(110vw)}}
+
+/* ── TOPBAR ── */
+.topbar {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 36px; height: 62px;
+  background: rgba(7,7,7,0.92);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  animation: navIn 0.7s cubic-bezier(0.22,1,0.36,1) both;
+}
+@keyframes navIn { from{opacity:0;transform:translateY(-16px)} to{opacity:1;transform:translateY(0)} }
+.topbar::after {
+  content:''; position:absolute; bottom:-1px; left:8%; right:8%; height:1px;
+  background:linear-gradient(90deg,transparent,rgba(201,168,76,0.3),transparent);
+  animation:shimmerNav 7s ease-in-out infinite;
+}
+@keyframes shimmerNav{0%,100%{left:25%;right:25%;opacity:0.3}50%{left:5%;right:5%;opacity:0.9}}
+
+.topbar-icon {
+  width:30px;height:30px;
+  border:1px solid rgba(201,168,76,0.2);border-radius:7px;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(201,168,76,0.06);flex-shrink:0;
+}
+.topbar-icon svg{width:13px;height:13px;color:var(--gold);}
+.topbar h2 {
+  font-family:'Cormorant Garamond',serif;
+  font-size:17px;font-weight:600;color:var(--white);
+  letter-spacing:0.01em;flex:1;
+}
+.topbar-btn {
+  display:flex;align-items:center;gap:7px;
+  padding:7px 14px;
+  background:rgba(255,255,255,0.04);
+  border:1px solid var(--border);border-radius:9px;
+  color:var(--silver);font-family:'Nunito',sans-serif;
+  font-size:12.5px;font-weight:600;
+  cursor:pointer;transition:all 0.2s;white-space:nowrap;
+}
+.topbar-btn:hover{background:rgba(255,255,255,0.08);border-color:var(--border2);color:var(--white);}
+.topbar-btn.danger {
+  border-color:rgba(248,113,113,0.14);color:rgba(248,113,113,0.7);
+  background:rgba(248,113,113,0.05);
+}
+.topbar-btn.danger:hover{background:rgba(248,113,113,0.1);border-color:rgba(248,113,113,0.3);color:#f87171;}
+.topbar-btn svg{width:13px;height:13px;}
+
+/* ── CONTAINER ── */
+.teacher-container {
+  position:relative;z-index:10;
+  max-width:760px;margin:0 auto;
+  padding:44px 28px 72px;
+}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── PAGE HEADING ── */
+.page-heading {
+  display:flex;align-items:center;gap:12px;
+  font-family:'Cormorant Garamond',serif;
+  font-size:clamp(22px,3vw,32px);font-weight:700;
+  color:var(--white);letter-spacing:-0.02em;
+  margin-bottom:6px;
+  animation:fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.1s both;
+}
+.page-heading::before {
+  content:'';display:block;width:20px;height:2px;
+  background:linear-gradient(90deg,var(--gold),transparent);
+  border-radius:2px;flex-shrink:0;
+}
+.page-sub {
+  font-size:13px;color:var(--muted);
+  margin-bottom:24px;padding-left:32px;
+  animation:fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.18s both;
+}
+
+.status-row {
+  display:flex;align-items:center;gap:10px;margin-bottom:28px;
+  animation:fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.22s both;
+}
+.status-pill {
+  display:inline-flex;align-items:center;gap:6px;
+  background:rgba(201,168,76,0.07);
+  border:1px solid rgba(201,168,76,0.18);
+  border-radius:100px;padding:4px 12px;
+}
+.status-dot {
+  width:5px;height:5px;border-radius:50%;
+  background:var(--gold);box-shadow:0 0 6px rgba(201,168,76,0.8);
+  animation:dotBlink 2s ease-in-out infinite;
+}
+@keyframes dotBlink{0%,100%{opacity:1}50%{opacity:0.3}}
+.status-pill span{font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--gold);}
+
+/* ── EXPORT CARD ── */
+.export-card {
+  background: rgba(12,11,9,0.92);
+  border: 1px solid rgba(201,168,76,0.09);
+  border-radius: 20px;
+  padding: 32px 32px 28px;
+  position: relative; overflow: hidden;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.5);
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.28s both;
+}
+.export-card::before {
+  content: '';
+  position: absolute; top: 0; left: 8%; right: 8%; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201,168,76,0.25), transparent);
+}
+
+.card-section-label {
+  font-size: 9.5px; font-weight: 800;
+  letter-spacing: 0.13em; text-transform: uppercase;
+  color: rgba(201,168,76,0.5);
+  margin-bottom: 10px;
+  display: flex; align-items: center; gap: 8px;
+}
+.card-section-label::after {
+  content: ''; flex: 1; height: 1px;
+  background: rgba(255,255,255,0.05);
+}
+
+/* Select wrap */
+.select-wrap {
+  position: relative;
+  margin-bottom: 28px;
+}
+.select-wrap svg.sel-chevron {
+  position: absolute; right: 12px; top: 50%;
+  transform: translateY(-50%);
+  width: 12px; height: 12px;
+  color: var(--muted); pointer-events: none;
+}
+.select-wrap select {
+  width: 100%;
+  padding: 12px 36px 12px 14px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.07);
+  border-radius: 11px;
+  color: var(--silver);
+  font-family: 'Nunito', sans-serif;
+  font-size: 13px; font-weight: 500;
+  appearance: none; -webkit-appearance: none;
+  cursor: pointer; outline: none;
+  transition: border-color 0.2s, background 0.2s;
+}
+.select-wrap select:hover {
+  border-color: rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.05);
+}
+.select-wrap select:focus {
+  border-color: rgba(201,168,76,0.3);
+  background: rgba(201,168,76,0.04);
+}
+.select-wrap select option { background: #1a1706; color: var(--white); }
+
+/* Loading skeleton for select */
+.select-wrap.loading select {
+  color: transparent;
+  background: rgba(255,255,255,0.02);
+  border-color: rgba(255,255,255,0.04);
+  animation: shimmerPulse 1.5s ease-in-out infinite;
+}
+@keyframes shimmerPulse{0%,100%{opacity:0.5}50%{opacity:1}}
+
+/* Divider */
+.card-divider {
+  height: 1px;
+  background: rgba(255,255,255,0.05);
+  margin: 24px 0;
+}
+
+/* Export button */
+.btn-export {
+  width: 100%;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 13px 20px;
+  background: rgba(74,222,128,0.07);
+  border: 1px solid rgba(74,222,128,0.2);
+  border-radius: 11px;
+  color: rgba(74,222,128,0.9);
+  font-family: 'Nunito', sans-serif;
+  font-size: 13px; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  cursor: pointer;
+  position: relative; overflow: hidden;
+  transition: all 0.25s;
+}
+.btn-export::after {
+  content: '';
+  position: absolute; top: 0; left: -100%; width: 50%; height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(74,222,128,0.07), transparent);
+  transform: skewX(-18deg); transition: left 0s;
+}
+.btn-export:hover::after { left: 150%; transition: left 0.5s ease; }
+.btn-export:hover {
+  background: rgba(74,222,128,0.13);
+  border-color: rgba(74,222,128,0.38);
+  color: #4ade80;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 32px rgba(0,0,0,0.5);
+}
+.btn-export:active { transform: translateY(0); }
+.btn-export svg { width: 15px; height: 15px; flex-shrink: 0; }
+.btn-export:disabled {
+  opacity: 0.35; cursor: not-allowed; transform: none;
+}
+
+/* Info note */
+.export-note {
+  margin-top: 14px;
+  display: flex; align-items: center; gap: 8px;
+  font-size: 11.5px; color: var(--muted); line-height: 1.5;
+}
+.export-note svg { width: 13px; height: 13px; color: var(--gold); opacity: 0.5; flex-shrink: 0; }
+
+/* ── TOAST NOTIFICATION ── */
+.toast {
+  position: fixed;
+  bottom: 32px; right: 32px;
+  z-index: 9999;
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 16px 18px;
+  background: rgba(12,11,9,0.97);
+  border: 1px solid rgba(74,222,128,0.25);
+  border-radius: 14px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.7), 0 0 0 1px rgba(74,222,128,0.05) inset;
+  backdrop-filter: blur(20px);
+  min-width: 280px; max-width: 360px;
+  transform: translateY(100px);
+  opacity: 0;
+  transition: transform 0.4s cubic-bezier(0.22,1,0.36,1), opacity 0.4s ease;
+  pointer-events: none;
+}
+.toast.show {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+.toast.hide {
+  transform: translateY(20px);
+  opacity: 0;
+}
+
+.toast-icon {
+  width: 32px; height: 32px; flex-shrink: 0;
+  border-radius: 8px;
+  background: rgba(74,222,128,0.1);
+  border: 1px solid rgba(74,222,128,0.2);
+  display: flex; align-items: center; justify-content: center;
+}
+.toast-icon svg { width: 15px; height: 15px; color: #4ade80; }
+
+.toast-body { flex: 1; min-width: 0; }
+.toast-title {
+  font-size: 12.5px; font-weight: 700;
+  color: var(--white); margin-bottom: 3px;
+}
+.toast-msg {
+  font-size: 11.5px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 240px;
+}
+.toast-filename {
+  color: #4ade80; font-weight: 600;
+}
+
+.toast-close {
+  width: 20px; height: 20px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: none; border: none;
+  color: var(--muted); cursor: pointer;
+  border-radius: 4px; transition: color 0.2s;
+  padding: 0; margin-top: 1px;
+}
+.toast-close:hover { color: var(--silver); }
+.toast-close svg { width: 12px; height: 12px; }
+
+/* Progress bar inside toast */
+.toast-progress {
+  position: absolute;
+  bottom: 0; left: 0;
+  height: 2px; border-radius: 0 0 14px 14px;
+  background: linear-gradient(90deg, rgba(74,222,128,0.4), #4ade80);
+  animation: toastProgress 3.5s linear forwards;
+  width: 100%;
+}
+@keyframes toastProgress { from{width:100%} to{width:0%} }
+
+/* Responsive */
+@media(max-width:600px){
+  .topbar{padding:0 14px;flex-wrap:wrap;height:auto;padding:10px 14px;gap:8px;}
+  .teacher-container{padding:24px 14px 52px;}
+  .export-card{padding:22px 18px 20px;}
+  .toast{bottom:16px;right:16px;left:16px;min-width:unset;max-width:unset;}
+}
+</style>
+</head>
+<body>
+
+<div class="canvas">
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+</div>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="topbar-icon">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+      <rect x="3" y="3" width="7" height="7" rx="1"/>
+      <rect x="14" y="3" width="7" height="7" rx="1"/>
+      <rect x="3" y="14" width="7" height="7" rx="1"/>
+      <rect x="16" y="16" width="2" height="2"/><rect x="20" y="16" width="2" height="2"/>
+      <rect x="16" y="20" width="2" height="2"/><rect x="20" y="20" width="2" height="2"/>
+      <rect x="18" y="18" width="2" height="2"/>
+    </svg>
+  </div>
+  <h2>Export Attendance</h2>
+  <button class="topbar-btn danger" onclick="logout()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/>
+      <polyline points="16 17 21 12 16 7"/>
+      <line x1="21" y1="12" x2="9" y2="12"/>
+    </svg>
+    Logout
+  </button>
+  <button class="topbar-btn" onclick="history.back()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>
+    </svg>
+    Back
+  </button>
+</div>
+
+<!-- CONTAINER -->
+<div class="teacher-container">
+
+  <h2 class="page-heading">Export Attendance CSV</h2>
+  <p class="page-sub">Select a subject and download a full attendance report as CSV</p>
+
+  <div class="status-row">
+    <div class="status-pill">
+      <div class="status-dot"></div>
+      <span>Ready to Export</span>
+    </div>
+  </div>
+
+  <!-- EXPORT CARD -->
+  <div class="export-card">
+
+    <div class="card-section-label">Select Subject</div>
+
+    <div class="select-wrap loading" id="selectWrap">
+      <select id="subjectSelect">
+        <option value="">Loading subjects…</option>
+      </select>
+      <svg class="sel-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M6 9l6 6 6-6"/>
+      </svg>
+    </div>
+
+    <div class="card-divider"></div>
+
+    <button class="btn-export" id="exportBtn" onclick="exportSubject()" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      Download Subject CSV
+    </button>
+
+    <div class="export-note">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <circle cx="12" cy="12" r="10"/>
+        <path d="M12 8v4M12 16h.01"/>
+      </svg>
+      The file will include student name, email, enrollment, course, semester, phone, subject, and date columns.
+    </div>
+
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast">
+  <div class="toast-icon">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+      <polyline points="20 6 9 17 4 12"/>
+    </svg>
+  </div>
+  <div class="toast-body">
+    <div class="toast-title">File Saved Successfully</div>
+    <div class="toast-msg">Your file <span class="toast-filename" id="toastFilename"></span> has been downloaded.</div>
+  </div>
+  <button class="toast-close" onclick="hideToast()">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+      <line x1="18" y1="6" x2="6" y2="18"/>
+      <line x1="6" y1="6" x2="18" y2="18"/>
+    </svg>
+  </button>
+  <div class="toast-progress" id="toastProgress"></div>
+</div>
+
+<script>
+const BASE_URL =
+  location.hostname === "localhost"
+    ? "http://localhost:5000"
+    : "https://xiomara-chemoreceptive-simon.ngrok-free.dev";
+let attendanceData = [];
+let toastTimer = null;
+
+async function loadAttendance() {
+  const token = localStorage.getItem("token");
+  try {
+    const res = await fetch(`${BASE_URL}/api/admin/attendance`, {
+      method: "GET",
+      headers: {
+        "Authorization": "Bearer " + token,
+        "Content-Type": "application/json"
+      }
+    });
+    attendanceData = await res.json();
+    populateSubjects();
+  } catch(e) {
+    console.error("Failed to load attendance:", e);
+    const select = document.getElementById("subjectSelect");
+    select.innerHTML = '<option value="">Failed to load — try refreshing</option>';
+  }
+}
+
+function populateSubjects() {
+  const subjectSet = new Set();
+  attendanceData.forEach(a => {
+    if (a.subject?.name) subjectSet.add(a.subject.name);
+  });
+
+  const select = document.getElementById("subjectSelect");
+  select.innerHTML = '<option value="">— Select a subject —</option>';
+
+  subjectSet.forEach(sub => {
+    const option = document.createElement("option");
+    option.value = sub;
+    option.textContent = sub;
+    select.appendChild(option);
+  });
+
+  // Remove loading skeleton
+  document.getElementById("selectWrap").classList.remove("loading");
+  document.getElementById("exportBtn").disabled = false;
+}
+
+loadAttendance();
+
+/* ── Export ── */
+function exportSubject() {
+  const subject = document.getElementById("subjectSelect").value;
+  if (!subject) return;
+
+  let csv = "Student,Email,Enrollment,Course,Semester,Phone,Subject,Date\n";
+
+  attendanceData
+    .filter(a => a.subject?.name === subject)
+    .forEach(a => {
+      csv += `${a.student?.username || ""},${a.student?.email || ""},${a.student?.enrollment || ""},${a.student?.course?.name || ""},${a.student?.semester?.name || ""},${a.student?.mobile || ""},${a.subject?.name || ""},${new Date(a.scannedAt).toLocaleString().replace(",", "")}\n`;
+    });
+
+  const filename = subject + "_attendance.csv";
+  downloadCSV(csv, filename);
+  showToast(filename);
+}
+
+/* ── Download helper ── */
+function downloadCSV(csv, filename) {
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.URL.revokeObjectURL(url);
+}
+
+/* ── Toast ── */
+function showToast(filename) {
+  const toast = document.getElementById("toast");
+  const toastFilename = document.getElementById("toastFilename");
+  const progress = document.getElementById("toastProgress");
+
+  toastFilename.textContent = filename;
+
+  // Reset progress animation
+  progress.style.animation = "none";
+  progress.offsetHeight; // reflow
+  progress.style.animation = "toastProgress 3.5s linear forwards";
+
+  toast.classList.remove("hide");
+  toast.classList.add("show");
+
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => hideToast(), 3500);
+}
+
+function hideToast() {
+  const toast = document.getElementById("toast");
+  toast.classList.add("hide");
+  setTimeout(() => {
+    toast.classList.remove("show", "hide");
+  }, 400);
+}
+</script>
+
+<script>
+(function(){
+  [8,22,38,54,68,84].forEach((top,i)=>{
+    const el=document.createElement('div');
+    el.className='streak';
+    el.style.cssText=`top:${top}%;left:0;animation-duration:${11+Math.random()*9}s;animation-delay:${i*2+Math.random()*3}s;width:${160+Math.random()*300}px;`;
+    document.body.appendChild(el);
+  });
+})();
+</script>
+
+</body>
+</html>

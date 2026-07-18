@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Student Profile — QR Attendance</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Nunito:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg:      #0c0c0c;
+  --card:    #161616;
+  --border:  rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.11);
+  --silver:  #b8b8b8;
+  --muted:   #5a5a5a;
+  --dim:     #2e2e2e;
+  --white:   #f0f0f0;
+  --gold:    #c9a84c;
+  --gold2:   #e8c97a;
+}
+
+html, body {
+  min-height: 100vh;
+  font-family: 'Nunito', sans-serif;
+  background: var(--bg);
+  color: var(--white);
+}
+
+/* BACKGROUND */
+.scene {
+  position: fixed; inset: 0; z-index: 0;
+  overflow: hidden; pointer-events: none;
+}
+.scene::before {
+  content: ''; position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 0%, rgba(40,40,40,0.6) 0%, transparent 60%),
+    linear-gradient(160deg, #0e0e0e 0%, #080808 100%);
+}
+.scene::after {
+  content: ''; position: absolute; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+  opacity: 0.5;
+}
+
+.ring {
+  position: fixed; border-radius: 50%;
+  border: 1px solid rgba(201,168,76,0.05);
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: ringBreath 6s ease-in-out infinite;
+}
+.ring:nth-child(1) { width: 300px; height: 300px; }
+.ring:nth-child(2) { width: 450px; height: 450px; animation-delay: 0.9s; border-color: rgba(184,184,184,0.03); }
+.ring:nth-child(3) { width: 600px; height: 600px; animation-delay: 1.8s; }
+@keyframes ringBreath {
+  0%,100% { opacity: 0.5; transform: translate(-50%,-50%) scale(1); }
+  50%      { opacity: 1;   transform: translate(-50%,-50%) scale(1.03); }
+}
+
+/* NAVBAR */
+.navbar {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 0 36px; height: 64px;
+  background: rgba(12,12,12,0.88);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  animation: navIn 0.7s cubic-bezier(0.22,1,0.36,1) both;
+}
+@keyframes navIn {
+  from { opacity: 0; transform: translateY(-16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.navbar::after {
+  content: ''; position: absolute;
+  bottom: -1px; left: 10%; right: 10%; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201,168,76,0.3), transparent);
+  animation: shimmer 6s ease-in-out infinite;
+}
+@keyframes shimmer {
+  0%,100% { left: 20%; right: 20%; opacity: 0.4; }
+  50%      { left: 5%;  right: 5%;  opacity: 0.9; }
+}
+.nav-brand { display: flex; align-items: center; gap: 12px; }
+.nav-logo {
+  width: 34px; height: 34px;
+  border: 1px solid rgba(201,168,76,0.22); border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(201,168,76,0.06);
+}
+.nav-logo svg { width: 16px; height: 16px; color: var(--gold); }
+.nav-title {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 18px; font-weight: 600; color: var(--white); letter-spacing: 0.01em;
+}
+.nav-title span { font-style: italic; color: var(--silver); font-size: 0.8em; font-weight: 400; }
+
+.back-btn {
+  display: flex; align-items: center; gap: 7px;
+  padding: 8px 16px;
+  background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 9px;
+  color: var(--silver); font-family: 'Nunito', sans-serif; font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: all 0.2s; text-decoration: none;
+}
+.back-btn svg { width: 14px; height: 14px; }
+.back-btn:hover { background: rgba(255,255,255,0.08); border-color: var(--border2); color: var(--white); }
+
+/* PAGE */
+.page {
+  position: relative; z-index: 10;
+  min-height: calc(100vh - 64px);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  padding: 40px 20px 60px;
+}
+
+/* PAGE TITLE */
+.page-title {
+  text-align: center; margin-bottom: 32px;
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.1s both;
+}
+.page-title h1 {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 32px; font-weight: 700;
+  color: var(--white); letter-spacing: -0.02em;
+}
+.page-title h1 span { color: var(--gold); font-style: italic; }
+.page-title p { margin-top: 5px; font-size: 13px; color: var(--muted); }
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* AVATAR */
+.avatar-wrap {
+  display: flex; justify-content: center;
+  margin-bottom: 28px;
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.15s both;
+}
+.avatar {
+  width: 80px; height: 80px; border-radius: 50%;
+  background: rgba(201,168,76,0.08);
+  border: 1px solid rgba(201,168,76,0.2);
+  display: flex; align-items: center; justify-content: center;
+  position: relative;
+}
+.avatar svg { width: 36px; height: 36px; color: var(--gold); }
+/* Pulse ring */
+.avatar::before {
+  content: '';
+  position: absolute; inset: -6px;
+  border-radius: 50%;
+  border: 1px solid rgba(201,168,76,0.12);
+  animation: avatarPulse 3s ease-in-out infinite;
+}
+.avatar::after {
+  content: '';
+  position: absolute; inset: -12px;
+  border-radius: 50%;
+  border: 1px solid rgba(201,168,76,0.06);
+  animation: avatarPulse 3s ease-in-out infinite 0.5s;
+}
+@keyframes avatarPulse {
+  0%,100% { transform: scale(1); opacity: 1; }
+  50%      { transform: scale(1.06); opacity: 0.5; }
+}
+
+/* PROFILE CARD */
+.profile-card {
+  background: rgba(18,18,18,0.92);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  width: 100%; max-width: 420px;
+  padding: 32px 28px;
+  position: relative; overflow: hidden;
+  box-shadow: 0 24px 80px rgba(0,0,0,0.5);
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.2s both;
+}
+/* Gold shimmer top */
+.profile-card::before {
+  content: ''; position: absolute; top: 0; left: 10%; right: 10%; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201,168,76,0.4), transparent);
+}
+/* Soft glow */
+.profile-card::after {
+  content: ''; position: absolute; top: -30px; left: 50%;
+  transform: translateX(-50%);
+  width: 180px; height: 60px;
+  background: radial-gradient(ellipse, rgba(201,168,76,0.06) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+/* Status pill */
+.status-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: rgba(74,222,128,0.07);
+  border: 1px solid rgba(74,222,128,0.15);
+  border-radius: 100px; padding: 4px 12px;
+  margin-bottom: 24px;
+}
+.status-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: #4ade80;
+  box-shadow: 0 0 6px rgba(74,222,128,0.6);
+  animation: livePulse 2s ease-in-out infinite;
+}
+@keyframes livePulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+.status-pill span { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #4ade80; }
+
+/* PROFILE ROWS */
+.profile-rows { display: flex; flex-direction: column; gap: 4px; }
+
+.profile-row {
+  display: flex; align-items: center;
+  padding: 14px 16px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  gap: 14px;
+  transition: border-color 0.2s, background 0.2s;
+  animation: fadeUp 0.5s cubic-bezier(0.22,1,0.36,1) both;
+}
+.profile-row:nth-child(1) { animation-delay: 0.3s; }
+.profile-row:nth-child(2) { animation-delay: 0.38s; }
+.profile-row:nth-child(3) { animation-delay: 0.46s; }
+.profile-row:hover {
+  border-color: var(--border2);
+  background: rgba(255,255,255,0.05);
+}
+
+.row-icon {
+  width: 34px; height: 34px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  background: rgba(201,168,76,0.08);
+  border: 1px solid rgba(201,168,76,0.12);
+}
+.row-icon svg { width: 15px; height: 15px; color: var(--gold); }
+
+.row-body { flex: 1; min-width: 0; }
+.row-label {
+  font-size: 10.5px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.1em;
+  color: var(--muted); margin-bottom: 3px;
+}
+.row-value {
+  font-size: 14px; font-weight: 600; color: var(--white);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.row-value:empty::after { content: '—'; color: var(--muted); }
+
+/* Divider between rows */
+.row-divider {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--dim), transparent);
+  margin: 2px 0;
+}
+
+@media (max-width: 480px) {
+  .navbar { padding: 0 18px; }
+  .profile-card { padding: 24px 18px; }
+}
+</style>
+</head>
+<body>
+
+<div class="scene">
+  <div class="ring"></div>
+  <div class="ring"></div>
+  <div class="ring"></div>
+</div>
+
+<!-- NAVBAR -->
+<nav class="navbar">
+  <div class="nav-brand">
+    <div class="nav-logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+        <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+        <rect x="3" y="14" width="7" height="7" rx="1"/>
+        <rect x="16" y="16" width="2" height="2"/><rect x="20" y="16" width="2" height="2"/>
+        <rect x="16" y="20" width="2" height="2"/><rect x="20" y="20" width="2" height="2"/>
+        <rect x="18" y="18" width="2" height="2"/>
+      </svg>
+    </div>
+    <div class="nav-title">QR Attendance <span>· Profile</span></div>
+  </div>
+
+  <a class="back-btn" href="student-dashboard.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>
+    </svg>
+    Dashboard
+  </a>
+</nav>
+
+<!-- PAGE -->
+<div class="page">
+
+  <div class="page-title">
+    <h1>My <span>Profile</span></h1>
+    <p>Your account details and enrollment info</p>
+  </div>
+
+  <!-- Avatar -->
+  <div class="avatar-wrap">
+    <div class="avatar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
+        <circle cx="12" cy="7" r="4"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Profile Card -->
+  <div class="profile-card">
+
+    <div class="status-pill">
+      <div class="status-dot"></div>
+      <span>Active Student</span>
+    </div>
+
+    <div class="profile-rows">
+
+      <!-- Username -->
+      <div class="profile-row">
+        <div class="row-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+        </div>
+        <div class="row-body">
+          <div class="row-label">Username</div>
+          <div class="row-value" id="username"></div>
+        </div>
+      </div>
+
+      <div class="row-divider"></div>
+
+      <!-- Enrollment -->
+      <div class="profile-row">
+        <div class="row-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="2" y="7" width="20" height="14" rx="2"/>
+            <path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/>
+            <line x1="12" y1="12" x2="12" y2="16"/>
+            <line x1="10" y1="14" x2="14" y2="14"/>
+          </svg>
+        </div>
+        <div class="row-body">
+          <div class="row-label">Enrollment No</div>
+          <div class="row-value" id="enrollment"></div>
+        </div>
+      </div>
+
+      <div class="row-divider"></div>
+
+      <div class="row-divider"></div>
+
+<div class="profile-row">
+  <div class="row-icon">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <path d="M22 10L12 5 2 10l10 5 10-5z"/>
+      <path d="M6 12v5a6 3 0 0012 0v-5"/>
+    </svg>
+  </div>
+  <div class="row-body">
+    <div class="row-label">Course</div>
+    <div class="row-value" id="course"></div>
+  </div>
+</div>
+
+      <!-- Semester -->
+      <div class="profile-row">
+        <div class="row-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="4" width="18" height="18" rx="2"/>
+            <path d="M16 2v4M8 2v4M3 10h18"/>
+            <path d="M8 14h.01M12 14h.01M16 14h.01"/>
+          </svg>
+        </div>
+        <div class="row-body">
+          <div class="row-label">Semester</div>
+          <div class="row-value" id="semester"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<script src="js/main.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  const token = localStorage.getItem("token");
+
+  const res = await fetch(`${API_AUTH}/profile`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+
+  const data = await res.json();
+
+  document.getElementById("username").innerText   = data.username;
+  document.getElementById("enrollment").innerText = data.enrollment;
+  document.getElementById("semester").innerText = data.semester ? data.semester.name : "N/A";
+  document.getElementById("course").innerText     = data.course?.name || "N/A";
+});
+</script>
+
+</body>
+</html>

@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Student Dashboard — QR Attendance</title>
+
+<link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=Nunito:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --bg:      #0c0c0c;
+  --surface: #141414;
+  --card:    #181818;
+  --border:  rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.11);
+  --silver:  #b8b8b8;
+  --muted:   #5a5a5a;
+  --dim:     #2e2e2e;
+  --white:   #f0f0f0;
+  --gold:    #c9a84c;
+  --gold2:   #e8c97a;
+  --present: #1a3a2a;
+  --present-text: #4ade80;
+  --absent:  #3a1a1a;
+  --absent-text: #f87171;
+}
+
+html, body {
+  min-height: 100%;
+  font-family: 'Nunito', sans-serif;
+  background: var(--bg);
+  color: var(--white);
+}
+
+.scene {
+  position: fixed; inset: 0; z-index: 0;
+  overflow: hidden; pointer-events: none;
+}
+.scene::before {
+  content: ''; position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 50% 40% at 10% 20%, rgba(40,40,40,0.5) 0%, transparent 60%),
+    radial-gradient(ellipse 40% 40% at 90% 80%, rgba(30,30,30,0.4) 0%, transparent 60%),
+    linear-gradient(160deg, #0e0e0e 0%, #080808 100%);
+}
+.scene::after {
+  content: ''; position: absolute; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+  opacity: 0.5;
+}
+.streak {
+  position: absolute; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(184,184,184,0.08), transparent);
+  animation: hStreak linear infinite; opacity: 0;
+}
+@keyframes hStreak {
+  0%   { opacity: 0; transform: translateX(-400px); }
+  10%  { opacity: 0.6; }
+  90%  { opacity: 0.1; }
+  100% { opacity: 0; transform: translateX(110vw); }
+}
+
+/* NAVBAR */
+.navbar {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 0 36px; height: 64px;
+  background: rgba(12,12,12,0.88);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  animation: navIn 0.7s cubic-bezier(0.22,1,0.36,1) both;
+}
+@keyframes navIn {
+  from { opacity: 0; transform: translateY(-16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.navbar::after {
+  content: ''; position: absolute;
+  bottom: -1px; left: 10%; right: 10%; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201,168,76,0.3), transparent);
+  animation: shimmerNav 6s ease-in-out infinite;
+}
+@keyframes shimmerNav {
+  0%,100% { left: 20%; right: 20%; opacity: 0.4; }
+  50%      { left: 5%;  right: 5%;  opacity: 0.9; }
+}
+.nav-brand { display: flex; align-items: center; gap: 12px; }
+.nav-logo {
+  width: 34px; height: 34px;
+  border: 1px solid rgba(201,168,76,0.22); border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(201,168,76,0.06);
+}
+.nav-logo svg { width: 16px; height: 16px; color: var(--gold); }
+.nav-title {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 18px; font-weight: 600; color: var(--white); letter-spacing: 0.01em;
+}
+.nav-title span { font-style: italic; color: var(--silver); font-size: 0.8em; font-weight: 400; }
+.nav-right { display: flex; align-items: center; gap: 8px; }
+.nav-btn {
+  display: flex; align-items: center; gap: 7px;
+  padding: 8px 16px;
+  background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 9px;
+  color: var(--silver); font-family: 'Nunito', sans-serif; font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: all 0.2s; text-decoration: none;
+}
+.nav-btn svg { width: 14px; height: 14px; }
+.nav-btn:hover { background: rgba(255,255,255,0.08); border-color: var(--border2); color: var(--white); }
+.nav-btn.logout { border-color: rgba(248,113,113,0.15); color: rgba(248,113,113,0.7); }
+.nav-btn.logout:hover { background: rgba(248,113,113,0.08); border-color: rgba(248,113,113,0.3); color: #f87171; }
+
+/* MAIN */
+.main {
+  position: relative; z-index: 10;
+  max-width: 1100px; margin: 0 auto; padding: 40px 28px 60px;
+}
+.welcome-row {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 36px;
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.15s both;
+}
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.welcome-text h1 {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: clamp(24px, 3vw, 34px); font-weight: 700; color: var(--white);
+  letter-spacing: -0.02em; line-height: 1.2;
+}
+.welcome-text h1 span { color: var(--gold); font-style: italic; }
+.welcome-text p { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.live-pill {
+  display: flex; align-items: center; gap: 7px;
+  background: rgba(74,222,128,0.07); border: 1px solid rgba(74,222,128,0.15);
+  border-radius: 100px; padding: 6px 14px;
+}
+.live-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: #4ade80;
+  box-shadow: 0 0 8px rgba(74,222,128,0.6); animation: livePulse 2s ease-in-out infinite;
+}
+@keyframes livePulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+.live-pill span { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #4ade80; }
+
+/* STATS */
+.stats-row {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+  margin-bottom: 32px;
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.25s both;
+}
+.stat-card {
+  background: rgba(22,22,22,0.8); border: 1px solid var(--border);
+  border-radius: 16px; padding: 22px 24px;
+  position: relative; overflow: hidden;
+  transition: border-color 0.25s, transform 0.2s;
+}
+.stat-card::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(184,184,184,0.12), transparent);
+}
+.stat-card:hover { border-color: var(--border2); transform: translateY(-2px); }
+.stat-icon { width: 36px; height: 36px; border-radius: 9px; display: flex; align-items: center; justify-content: center; margin-bottom: 14px; }
+.stat-icon svg { width: 16px; height: 16px; }
+.stat-icon.gold  { background: rgba(201,168,76,0.1);  color: var(--gold); }
+.stat-icon.green { background: rgba(74,222,128,0.1);  color: #4ade80; }
+.stat-icon.red   { background: rgba(248,113,113,0.1); color: #f87171; }
+.stat-val { font-family: 'Cormorant Garamond', serif; font-size: 32px; font-weight: 700; color: var(--white); line-height: 1; letter-spacing: -0.02em; }
+.stat-lbl { margin-top: 5px; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.stat-bar-wrap { margin-top: 14px; height: 3px; background: var(--dim); border-radius: 3px; overflow: hidden; }
+.stat-bar-fill { height: 100%; border-radius: 3px; width: 0%; transition: width 1.2s cubic-bezier(0.22,1,0.36,1); }
+
+/* SCAN */
+.scan-section {
+  display: flex; justify-content: center; margin-bottom: 36px;
+  animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.35s both;
+}
+.scan-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  width: 140px; height: 140px;
+  background: rgba(20,20,20,0.9); border: 1px solid var(--border2); border-radius: 20px;
+  color: var(--white); font-family: 'Nunito', sans-serif; font-size: 13px; font-weight: 700;
+  letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
+  position: relative; overflow: hidden;
+  transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+}
+.scan-btn::before {
+  content: ''; position: absolute; top: 0; left: 15%; right: 15%; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  animation: shimmerNav 4s ease-in-out infinite;
+}
+.scan-btn::after {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(201,168,76,0.08) 0%, transparent 70%);
+  opacity: 0; transition: opacity 0.3s;
+}
+.scan-btn:hover { transform: translateY(-3px) scale(1.03); border-color: rgba(201,168,76,0.3); box-shadow: 0 16px 48px rgba(0,0,0,0.5), 0 0 30px rgba(201,168,76,0.08); }
+.scan-btn:hover::after { opacity: 1; }
+.scan-btn svg { width: 40px; height: 40px; color: var(--gold); }
+.scan-icon-wrap { position: relative; display: flex; align-items: center; justify-content: center; }
+.scan-icon-wrap::before {
+  content: ''; position: absolute; width: 60px; height: 60px;
+  border: 1px solid rgba(201,168,76,0.15); border-radius: 50%;
+  animation: scanPulse 3s ease-in-out infinite;
+}
+@keyframes scanPulse { 0%,100% { transform: scale(1); opacity: 0.5; } 50% { transform: scale(1.3); opacity: 0; } }
+
+/* CALENDAR */
+.calendar-section { animation: fadeUp 0.7s cubic-bezier(0.22,1,0.36,1) 0.45s both; }
+.section-header { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+.section-header h2 { font-family: 'Cormorant Garamond', serif; font-size: 20px; font-weight: 600; color: var(--white); letter-spacing: -0.01em; }
+.section-line { flex: 1; height: 1px; background: linear-gradient(90deg, var(--dim), transparent); }
+.section-tag { font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); background: rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius: 100px; padding: 3px 10px; }
+
+#calendar {
+  background: rgba(18,18,18,0.85); backdrop-filter: blur(16px);
+  border: 1px solid var(--border); border-radius: 18px; padding: 24px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.4); overflow: hidden; position: relative;
+}
+#calendar::before {
+  content: ''; position: absolute; top: 0; left: 10%; right: 10%; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201,168,76,0.2), transparent);
+}
+
+.fc { color: var(--silver) !important; }
+.fc .fc-toolbar-title { font-family: 'Cormorant Garamond', serif !important; font-size: 20px !important; color: var(--white) !important; }
+.fc .fc-button { background: rgba(255,255,255,0.06) !important; border: 1px solid var(--border) !important; color: var(--silver) !important; font-family: 'Nunito', sans-serif !important; font-size: 12px !important; font-weight: 600 !important; border-radius: 8px !important; padding: 6px 12px !important; transition: all 0.2s !important; box-shadow: none !important; }
+.fc .fc-button:hover { background: rgba(255,255,255,0.1) !important; border-color: var(--border2) !important; color: var(--white) !important; }
+.fc .fc-button-primary:not(:disabled).fc-button-active { background: rgba(201,168,76,0.12) !important; border-color: rgba(201,168,76,0.25) !important; color: var(--gold) !important; }
+.fc .fc-col-header-cell { background: transparent !important; border-color: var(--border) !important; }
+.fc .fc-col-header-cell-cushion { font-size: 11px !important; font-weight: 700 !important; letter-spacing: 0.1em !important; text-transform: uppercase !important; color: var(--muted) !important; padding: 10px 4px !important; text-decoration: none !important; }
+.fc .fc-daygrid-day { background: transparent !important; border-color: var(--border) !important; cursor: pointer; }
+.fc .fc-daygrid-day:hover { background: rgba(255,255,255,0.02) !important; }
+.fc .fc-daygrid-day-number { color: var(--silver) !important; font-size: 12px !important; font-weight: 600 !important; text-decoration: none !important; padding: 6px 8px !important; }
+.fc .fc-daygrid-day.fc-day-today { background: rgba(201,168,76,0.05) !important; }
+.fc .fc-daygrid-day.fc-day-today .fc-daygrid-day-number { color: var(--gold) !important; font-weight: 700 !important; }
+.fc-theme-standard td, .fc-theme-standard th { border-color: var(--border) !important; }
+.fc-theme-standard .fc-scrollgrid { border-color: var(--border) !important; }
+.fc .fc-event { border-radius: 5px !important; border: none !important; font-size: 11px !important; font-weight: 600 !important; font-family: 'Nunito', sans-serif !important; padding: 2px 5px !important; }
+
+/* MODAL */
+.modal {
+  display: none;
+  position: fixed; inset: 0; z-index: 9999;
+  background: rgba(0,0,0,0.75);
+  backdrop-filter: blur(6px);
+  align-items: center; justify-content: center;
+}
+.modal.open { display: flex; }
+
+.modal-content {
+  background: rgba(20,20,20,0.97);
+  border: 1px solid var(--border2); border-radius: 20px;
+  width: 420px; max-width: 92vw;
+  padding: 32px 28px 28px;
+  position: relative;
+  box-shadow: 0 40px 100px rgba(0,0,0,0.7);
+  overflow: hidden;
+}
+.modal-content.animate {
+  animation: modalIn 0.32s cubic-bezier(0.22,1,0.36,1) both;
+}
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(24px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.modal-content::before {
+  content: ''; position: absolute; top: 0; left: 10%; right: 10%; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201,168,76,0.4), transparent);
+}
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; }
+.modal-date { font-family: 'Cormorant Garamond', serif; font-size: 20px; font-weight: 700; color: var(--white); letter-spacing: -0.01em; }
+.modal-close {
+  width: 30px; height: 30px;
+  background: rgba(255,255,255,0.05); border: 1px solid var(--border); border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; color: var(--muted); transition: all 0.2s; font-size: 18px; line-height: 1;
+  user-select: none;
+}
+.modal-close:hover { background: rgba(255,255,255,0.1); color: var(--white); }
+
+.attendance-box { display: flex; flex-direction: column; gap: 8px; }
+.lecture-card {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; border-radius: 11px;
+  font-size: 13.5px; font-weight: 600; border: 1px solid transparent;
+  opacity: 0; transform: translateX(-8px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.lecture-card.lc-visible { opacity: 1; transform: translateX(0); }
+.lecture-card .lc-name { flex: 1; }
+.lc-badge { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px 10px; border-radius: 100px; }
+.present { background: var(--present); color: var(--present-text); border-color: rgba(74,222,128,0.12); }
+.present .lc-badge { background: rgba(74,222,128,0.12); color: var(--present-text); }
+.absent  { background: var(--absent);  color: var(--absent-text);  border-color: rgba(248,113,113,0.12); }
+.absent  .lc-badge { background: rgba(248,113,113,0.12); color: var(--absent-text); }
+
+.no-lectures { text-align: center; padding: 28px 0; color: var(--muted); font-size: 13px; }
+.no-lectures svg { width: 32px; height: 32px; margin: 0 auto 10px; opacity: 0.3; display: block; }
+
+@media (max-width: 700px) {
+  .navbar { padding: 0 18px; }
+  .nav-title { font-size: 15px; }
+  .main { padding: 24px 16px 48px; }
+  .stats-row { grid-template-columns: 1fr 1fr; }
+  .stats-row .stat-card:last-child { grid-column: 1 / -1; }
+  .welcome-row { flex-direction: column; align-items: flex-start; gap: 12px; }
+}
+</style>
+</head>
+<body>
+
+<div class="scene" id="scene"></div>
+
+<nav class="navbar">
+  <div class="nav-brand">
+    <div class="nav-logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+        <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+        <rect x="3" y="14" width="7" height="7" rx="1"/>
+        <rect x="16" y="16" width="2" height="2"/><rect x="20" y="16" width="2" height="2"/>
+        <rect x="16" y="20" width="2" height="2"/><rect x="20" y="20" width="2" height="2"/>
+        <rect x="18" y="18" width="2" height="2"/>
+      </svg>
+    </div>
+    <div class="nav-title">QR Attendance <span>· Student</span></div>
+  </div>
+  <div class="nav-right">
+    <a class="nav-btn" href="student-profile.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/>
+      </svg>
+      Profile
+    </a>
+    <button class="nav-btn logout" onclick="logout()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/>
+        <polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+      </svg>
+      Logout
+    </button>
+  </div>
+</nav>
+
+<div class="main">
+
+  <div class="welcome-row">
+    <div class="welcome-text">
+      <h1>Welcome back, <span id="studentName">—</span></h1>
+      <p>Here's your attendance overview for this semester</p>
+    </div>
+    <div class="live-pill">
+      <div class="live-dot"></div>
+      <span>Portal Live</span>
+    </div>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-icon gold">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>
+        </svg>
+      </div>
+      <div class="stat-val" id="statTotal">—</div>
+      <div class="stat-lbl">Total Classes</div>
+      <div class="stat-bar-wrap"><div class="stat-bar-fill" id="barTotal" style="background:linear-gradient(90deg,#444,#666)"></div></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon green">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <polyline points="20 6 9 17 4 12"/>
+        </svg>
+      </div>
+      <div class="stat-val" id="statPresent">—</div>
+      <div class="stat-lbl">Present</div>
+      <div class="stat-bar-wrap"><div class="stat-bar-fill" id="barPresent" style="background:linear-gradient(90deg,#16a34a,#4ade80)"></div></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon red">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </div>
+      <div class="stat-val" id="statAbsent">—</div>
+      <div class="stat-lbl">Absent</div>
+      <div class="stat-bar-wrap"><div class="stat-bar-fill" id="barAbsent" style="background:linear-gradient(90deg,#991b1b,#f87171)"></div></div>
+    </div>
+  </div>
+
+  <div class="scan-section">
+    <button class="scan-btn" onclick="location.href='student-scan.html'">
+      <div class="scan-icon-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+          <rect x="3" y="14" width="7" height="7" rx="1"/>
+          <rect x="16" y="16" width="2" height="2"/><rect x="20" y="16" width="2" height="2"/>
+          <rect x="16" y="20" width="2" height="2"/><rect x="20" y="20" width="2" height="2"/>
+          <rect x="18" y="18" width="2" height="2"/>
+        </svg>
+      </div>
+      Scan QR
+    </button>
+  </div>
+
+  <div class="calendar-section">
+    <div class="section-header">
+      <h2>Attendance Calendar</h2>
+      <div class="section-line"></div>
+      <div class="section-tag">Click a date</div>
+    </div>
+    <div id="calendar"></div>
+  </div>
+
+</div>
+
+<!-- MODAL -->
+<div id="attendanceModal" class="modal">
+  <div class="modal-content" id="modalContent">
+    <div class="modal-head">
+      <div class="modal-date" id="modalDate"></div>
+      <div class="modal-close" id="closeModal">&times;</div>
+    </div>
+    <div id="attendanceList" class="attendance-box"></div>
+  </div>
+</div>
+
+<script src="js/main.js"></script>
+
+<script src="js/main.js"></script>
+<script>
+
+(function() {
+  const scene = document.getElementById('scene');
+  [12, 25, 38, 52, 65, 78, 90].forEach((top, i) => {
+    const el = document.createElement('div');
+    el.className = 'streak';
+    el.style.cssText = `top:${top}%;left:0;animation-duration:${9+Math.random()*8}s;animation-delay:${i*1.8+Math.random()*2}s;width:${200+Math.random()*300}px;`;
+    scene.appendChild(el);
+  });
+})();
+
+const modalEl      = document.getElementById("attendanceModal");
+const modalContent = document.getElementById("modalContent");
+const modalList    = document.getElementById("attendanceList");
+const modalDateEl  = document.getElementById("modalDate");
+
+function openModal(dateStr, dayEvents) {
+  modalList.innerHTML = "";
+
+  if (dayEvents.length === 0) {
+    modalList.innerHTML = `
+      <div class="no-lectures">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="3" y="4" width="18" height="18" rx="2"/>
+          <path d="M16 2v4M8 2v4M3 10h18"/>
+        </svg>
+        No lectures on this day
+      </div>`;
+  } else {
+    dayEvents.forEach((e, i) => {
+      const div = document.createElement("div");
+      div.classList.add("lecture-card", e.color === "green" ? "present" : "absent");
+      div.style.transitionDelay = (i * 0.07) + "s";
+      div.innerHTML = `<span class="lc-name">${e.title}</span><span class="lc-badge">${e.color === "green" ? "Present" : "Absent"}</span>`;
+      modalList.appendChild(div);
+    });
+  }
+
+  const d = new Date(dateStr + "T00:00:00");
+  modalDateEl.innerText = d.toLocaleDateString('en-US', {
+    weekday: 'long', month: 'long', day: 'numeric'
+  });
+
+  // Force reflow so animation restarts every time
+  modalEl.style.display = "none";
+  modalContent.classList.remove("animate");
+  void modalEl.offsetWidth; // <-- forces browser to register display:none
+  modalEl.style.display = "flex";
+  modalContent.classList.add("animate");
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      modalList.querySelectorAll('.lecture-card').forEach(card => {
+        card.classList.add("lc-visible");
+      });
+    });
+  });
+}
+
+function closeModal() {
+  modalEl.style.display = "none";
+  modalContent.classList.remove("animate");
+}
+
+document.getElementById("closeModal").addEventListener("click", closeModal);
+
+// ✅ CRITICAL: backdrop click closes modal but does NOT block calendar
+modalEl.addEventListener("click", function(e) {
+  if (e.target === modalEl) closeModal();
+});
+
+document.addEventListener("keydown", function(e) {
+  if (e.key === "Escape") closeModal();
+});
+
+document.addEventListener("DOMContentLoaded", async () => {
+  const token = localStorage.getItem("token");
+
+  try {
+    const res  = await fetch(`${API_AUTH}/profile`, { headers: { Authorization: `Bearer ${token}` } });
+    const data = await res.json();
+    document.getElementById("studentName").innerText = data.username;
+  } catch(e) {}
+
+  let events = [];
+  try {
+    const res2 = await fetch(`${API_QR}/student/attendance-calendar`, { headers: { Authorization: `Bearer ${token}` } });
+    events = await res2.json();
+
+    const total   = events.length;
+    const present = events.filter(e => e.color === "green").length;
+    const absent  = total - present;
+
+    document.getElementById("statTotal").innerText   = total;
+    document.getElementById("statPresent").innerText = present;
+    document.getElementById("statAbsent").innerText  = absent;
+
+    if (total > 0) {
+      setTimeout(() => {
+        document.getElementById("barTotal").style.width   = "100%";
+        document.getElementById("barPresent").style.width = (present / total * 100) + "%";
+        document.getElementById("barAbsent").style.width  = (absent  / total * 100) + "%";
+      }, 600);
+    }
+  } catch(e) {}
+
+  const calendar = new FullCalendar.Calendar(document.getElementById("calendar"), {
+    initialView:   "dayGridMonth",
+    height:        480,
+    events:        events,
+    headerToolbar: { left: 'prev,next today', center: 'title', right: '' },
+    dateClick: function(info) {
+      const dayEvents = events.filter(e => e.start.startsWith(info.dateStr));
+      openModal(info.dateStr, dayEvents);
+    }
+  });
+
+  calendar.render();
+});
+
+</script>
+</body>
+</html>
